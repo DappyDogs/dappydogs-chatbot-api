@@ -1,3 +1,5 @@
+import json
+import re
 from collections.abc import Mapping, Sequence
 from math import isfinite
 from typing import Any, cast
@@ -58,6 +60,7 @@ class OllamaModelProvider:
         payload: dict[str, Any] = {
             "model": self._model,
             "stream": False,
+            "options": {"temperature": 0},
             "messages": [self._message_payload(message) for message in messages],
         }
         if tools:
@@ -119,6 +122,11 @@ class OllamaModelProvider:
             if not isinstance(name, str) or not isinstance(arguments, Mapping):
                 raise ValueError("invalid Ollama function arguments")
             calls.append(ToolCall(name=name, arguments=cast(Mapping[str, Any], arguments)))
+        if not calls and content is not None:
+            textual_call = OllamaModelProvider._parse_textual_tool_call(content)
+            if textual_call is not None:
+                calls.append(textual_call)
+                content = None
         prompt_tokens = body.get("prompt_eval_count")
         completion_tokens = body.get("eval_count")
         return ModelResponse(
@@ -129,3 +137,28 @@ class OllamaModelProvider:
                 completion_tokens=completion_tokens if isinstance(completion_tokens, int) else None,
             ),
         )
+
+    @staticmethod
+    def _parse_textual_tool_call(content: str) -> ToolCall | None:
+        try:
+            decoded = json.loads(content)
+        except json.JSONDecodeError:
+            repaired = re.sub(
+                r'("fields"\s*:\s*"\[[^}\r\n]*\])(\s*})',
+                r'\1"\2',
+                content,
+                count=1,
+            )
+            if repaired == content:
+                return None
+            try:
+                decoded = json.loads(repaired)
+            except json.JSONDecodeError:
+                return None
+        if not isinstance(decoded, Mapping) or set(decoded) != {"name", "parameters"}:
+            return None
+        name = decoded.get("name")
+        parameters = decoded.get("parameters")
+        if not isinstance(name, str) or not isinstance(parameters, Mapping):
+            return None
+        return ToolCall(name=name, arguments=cast(Mapping[str, Any], parameters))

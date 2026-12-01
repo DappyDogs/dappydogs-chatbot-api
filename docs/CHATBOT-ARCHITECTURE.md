@@ -84,6 +84,8 @@ El comportamiento se limitará mediante varias capas complementarias:
 
 El modelo puede proponer qué capacidad utilizar, pero la API decide si esa capacidad existe, si los argumentos son válidos y si el usuario puede ejecutarla.
 
+La seguridad veterinaria y la cuota inicial ya se aplican en el orquestador local antes de invocar el proveedor, con un segundo filtro sobre sus respuestas. Su contrato y sus limitaciones operativas se describen en [Seguridad veterinaria y límites de uso](SEGURIDAD-VETERINARIA-Y-LIMITES.md).
+
 ## 5. Respuestas basadas en datos verificables
 
 Las respuestas sobre actividad, perfil o salud deben basarse en datos recuperados por la API y no en información inventada por el modelo.

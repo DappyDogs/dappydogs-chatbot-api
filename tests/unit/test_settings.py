@@ -15,6 +15,8 @@ def test_settings_accept_valid_values() -> None:
     assert settings.is_production is False
     assert settings.model_provider == "ollama"
     assert settings.model_name == "llama3.1:8b"
+    assert settings.chat_daily_request_limit == 15
+    assert settings.chat_quota_timezone == "UTC"
 
 
 @pytest.mark.parametrize("service_name", ["", "   "])
@@ -53,3 +55,14 @@ def test_settings_reject_invalid_model_base_url(url: str) -> None:
 def test_settings_reject_invalid_model_timeouts(timeout: float) -> None:
     with pytest.raises(ValidationError):
         Settings(model_timeout_seconds=timeout)
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_settings_reject_invalid_daily_request_limits(limit: int) -> None:
+    with pytest.raises(ValidationError):
+        Settings(chat_daily_request_limit=limit)
+
+
+def test_settings_reject_invalid_quota_timezone() -> None:
+    with pytest.raises(ValidationError):
+        Settings(chat_quota_timezone="Not/A-Timezone")

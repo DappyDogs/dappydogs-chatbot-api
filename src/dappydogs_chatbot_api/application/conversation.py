@@ -5,10 +5,17 @@ from datetime import UTC, datetime, timedelta
 from threading import RLock
 from typing import Protocol
 
+from dappydogs_chatbot_api.application.safety import VeterinarySafetyPolicy
 from dappydogs_chatbot_api.application.tools import (
     ToolExecutionError,
     ToolRegistry,
     ToolRegistryError,
+)
+from dappydogs_chatbot_api.application.usage import (
+    ConversationEvent,
+    ConversationEventRecorder,
+    UnlimitedUsageLimiter,
+    UsageLimiter,
 )
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 from dappydogs_chatbot_api.domain.conversation import ConversationMessage, MessageRole
@@ -32,6 +39,10 @@ class ConversationToolUnavailableError(ConversationError):
 
 
 class ConversationLimitError(ConversationError):
+    pass
+
+
+class ConversationQuotaExceededError(ConversationError):
     pass
 
 
@@ -125,6 +136,9 @@ class ConversationOrchestrator:
         *,
         system_instruction: str,
         direct_responder: Callable[[str], str | None] | None = None,
+        safety_policy: VeterinarySafetyPolicy | None = None,
+        usage_limiter: UsageLimiter | None = None,
+        event_recorder: ConversationEventRecorder | None = None,
         max_tool_rounds: int = 3,
         max_tool_calls_per_round: int = 4,
         max_user_message_chars: int = 8_000,
@@ -145,6 +159,9 @@ class ConversationOrchestrator:
         self._store = store
         self._system_instruction = system_instruction
         self._direct_responder = direct_responder
+        self._safety_policy = safety_policy or VeterinarySafetyPolicy()
+        self._usage_limiter = usage_limiter or UnlimitedUsageLimiter()
+        self._event_recorder = event_recorder or (lambda event: None)
         self._max_tool_rounds = max_tool_rounds
         self._max_tool_calls_per_round = max_tool_calls_per_round
         self._max_user_message_chars = max_user_message_chars
@@ -159,12 +176,22 @@ class ConversationOrchestrator:
             raise ConversationLimitError
         history = list(self._store.load(principal, turn.conversation_id))
         history.append(ConversationMessage(MessageRole.USER, turn.user_message))
+        safety_response = self._safety_policy.refusal_for_input(turn.user_message)
+        if safety_response is not None:
+            self._event_recorder(ConversationEvent.SAFETY_INPUT_REFUSED)
+            history.append(ConversationMessage(MessageRole.ASSISTANT, safety_response))
+            self._store.save(principal, turn.conversation_id, history)
+            return ConversationResult(safety_response)
         if self._direct_responder is not None:
             direct_response = self._direct_responder(turn.user_message)
             if direct_response is not None:
                 history.append(ConversationMessage(MessageRole.ASSISTANT, direct_response))
                 self._store.save(principal, turn.conversation_id, history)
                 return ConversationResult(direct_response)
+        if not self._usage_limiter.try_consume(principal):
+            self._event_recorder(ConversationEvent.QUOTA_REJECTED)
+            raise ConversationQuotaExceededError
+        self._event_recorder(ConversationEvent.QUOTA_CONSUMED)
         provider_messages = [
             ConversationMessage(MessageRole.SYSTEM, self._system_instruction),
             *history,
@@ -186,6 +213,14 @@ class ConversationOrchestrator:
                 raise ConversationLimitError
             if len(response.tool_calls) > self._max_tool_calls_per_round:
                 raise ConversationLimitError
+
+            if response.content is not None:
+                safety_response = self._safety_policy.refusal_for_output(response.content)
+                if safety_response is not None:
+                    self._event_recorder(ConversationEvent.SAFETY_OUTPUT_REFUSED)
+                    history.append(ConversationMessage(MessageRole.ASSISTANT, safety_response))
+                    self._store.save(principal, turn.conversation_id, history)
+                    return ConversationResult(safety_response)
 
             if not response.tool_calls:
                 if response.content is None:
@@ -230,6 +265,10 @@ class ConversationOrchestrator:
                 if len(final_responses) != len(executed_results):
                     raise ConversationToolRejectedError
                 content = " ".join(final_responses)
+                safety_response = self._safety_policy.refusal_for_output(content)
+                if safety_response is not None:
+                    self._event_recorder(ConversationEvent.SAFETY_OUTPUT_REFUSED)
+                    content = safety_response
                 history.append(ConversationMessage(MessageRole.ASSISTANT, content))
                 self._store.save(principal, turn.conversation_id, history)
                 return ConversationResult(content)
