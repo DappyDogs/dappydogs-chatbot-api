@@ -2,7 +2,7 @@
 
 ## Estado del documento
 
-Este documento describe el contrato de autenticación implementado por la API de Dappy Dogs. La frontera, los adaptadores y las pruebas automatizadas existen en el repositorio; la inicialización con credenciales del proyecto, la activación móvil de App Check, los endpoints funcionales protegidos y la verificación contra un entorno Firebase aislado permanecen pendientes.
+Este documento describe el contrato de autenticación implementado por la API de Dappy Dogs. La frontera, los adaptadores y las pruebas automatizadas existen en el repositorio; la composición permanente de Firebase durante el arranque, la activación móvil de App Check, los endpoints funcionales protegidos y la verificación contra un entorno Firebase aislado permanecen pendientes. La identidad técnica del servicio y el acceso a datos se documentan en [Identidad de servicio y acceso a Firebase](../infraestructura/IDENTIDAD-Y-ACCESO-A-FIREBASE.md).
 
 ## Objetivo
 
@@ -78,7 +78,7 @@ AuthenticatedPrincipal(
 )
 ```
 
-Los repositorios y casos de uso futuros recibirán este principal desde la frontera HTTP. No deberán aceptar un `uid` autoritativo procedente del payload ni construir rutas de datos a partir de identificadores proporcionados por el modelo.
+Los repositorios y casos de uso reciben este principal como autoridad de identidad. No aceptan un `uid` autoritativo procedente del payload ni construyen rutas de datos a partir de identificadores proporcionados por el modelo.
 
 ## Errores públicos
 

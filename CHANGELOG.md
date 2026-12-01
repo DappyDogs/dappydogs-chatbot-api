@@ -19,6 +19,12 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Catálogo general de consultas conversacionales con intenciones disponibles, variaciones representativas y capacidades planificadas.
 - Política veterinaria determinista antes y después del modelo, respuesta segura fija, cuota diaria configurable por usuario autenticado y eventos sanitizados de seguridad y consumo.
 - Compatibilidad aislada en el adaptador temporal de Ollama para las variantes de tool calling observadas durante las pruebas locales.
+- Modelo canónico y repositorio paginado de solo lectura para paseos de `Routes`, con aislamiento por usuario y periodo, proyección mínima sin coordenadas, normalización UTC, límites defensivos y eventos de compatibilidad saneados.
+- Documentación de la identidad de servicio, el uso de Application Default Credentials y la frontera de acceso de solo lectura a Firebase.
+
+### Cambiado
+
+- Reorganización de la documentación técnica por arquitectura, seguridad, capacidades, datos e infraestructura, con el análisis verificado de Firestore consolidado y sin dependencias de exportaciones privadas.
 
 ## [0.1.0] - 2026-10-27
 
