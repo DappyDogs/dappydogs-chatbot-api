@@ -35,7 +35,7 @@ Ninguna tool acepta `uid`, rutas de Firebase ni propiedades adicionales. Los rep
 
 Cuando el usuario menciona una mascota por su nombre, `get_dog_profile` recibe `pet_name` y el repositorio resuelve ese nombre exclusivamente dentro de las mascotas del principal autenticado. El nombre se compara sin distinguir mayúsculas y minúsculas; una selección inexistente devuelve `not_found`. La tool no acepta identificadores de usuario ni permite elegir mascotas de otra cuenta.
 
-La fuente temporal basada en `Users/{uid}` solo puede producir cero o una porque el perro aparece embebido en ese documento. El adaptador definitivo deberá consultar la fuente multimascota real y aplicar su relación de propiedad cuando se identifiquen y validen su colección y estructura. Esta limitación de la fuente temporal no forma parte del contrato de producto.
+La estructura actual de `Users/{uid}` solo puede producir cero o una mascota porque el perro aparece embebido en ese documento. El contrato de producto admite `0..N`; una fuente multimascota requiere identificar y validar previamente su colección, relación de propiedad y reglas de acceso.
 
 El máximo técnico, la paginación y el número de nombres incluidos en una respuesta deberán configurarse cuando se conozcan la fuente real y los límites funcionales del producto. No se fija ahora un máximo arbitrario de mascotas ni se confunde ese límite operativo con el recuento real almacenado.
 
@@ -106,22 +106,11 @@ El comando termina al escribir `exit` o `quit`.
 
 El adaptador admite que Ollama serialice el array cerrado de campos como una cadena JSON. La cadena se decodifica antes de validarla, pero no se aceptan campos desconocidos, duplicados ni propiedades adicionales.
 
-## Ejecución con una exportación local
-
-La exportación debe conservar el formato `Users/<documentId>.json`. El identificador se solicita de forma interactiva para evitar incorporarlo al comando, al código, las pruebas, la documentación o Git:
-
-```powershell
-.venv\Scripts\python.exe -m dappydogs_chatbot_api.chat `
-  --users-directory "<directorio-exportacion>/Users"
-```
-
-Esta herramienta utiliza exclusivamente archivos locales. No autentica contra Firebase, no consulta Firestore y no modifica la exportación.
-
 ## Limitaciones actuales
 
 - El ejecutor local simula un principal autenticado para desarrollo; no sustituye la frontera HTTP con Firebase Auth y App Check.
 - Ollama y `llama3.1:8b` son recursos temporales de desarrollo.
 - Las correspondencias móviles de raza, sexo, sociabilidad y energía siguen pendientes.
-- La ubicación y el esquema de la fuente real de múltiples mascotas todavía deben identificarse en las aplicaciones o en Firebase antes de implementar su consulta Firestore.
+- La ubicación y el esquema de una fuente de múltiples mascotas todavía no están definidos; la estructura actual de `Users` representa como máximo una mascota por cuenta.
 - El historial solo vive en memoria y se pierde al terminar el proceso.
 - Todavía no existe un endpoint conversacional público.

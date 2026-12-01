@@ -37,7 +37,7 @@ El modelo no debe acceder directamente a Firebase ni recibir credenciales de inf
 
 La API ofrecerá al modelo un catálogo explícito de capacidades. Cada capacidad tendrá un propósito concreto, parámetros validados y una respuesta estructurada.
 
-El núcleo de orquestación y el registro cerrado ya están implementados mediante contratos neutrales al proveedor. El desarrollo local utiliza temporalmente Ollama con `llama3.1:8b`; esta elección no sustituye la evaluación ni la selección definitiva del proveedor cloud. La descripción operativa se encuentra en [Orquestación del modelo y registro de herramientas](ORQUESTACION-DE-MODELO.md), y el inventario funcional se mantiene en el [Catálogo general de consultas conversacionales](CATALOGO-DE-CONSULTAS.md).
+El núcleo de orquestación y el registro cerrado ya están implementados mediante contratos neutrales al proveedor. El desarrollo local utiliza temporalmente Ollama con `llama3.1:8b`; esta elección no sustituye la evaluación ni la selección definitiva del proveedor cloud. La descripción operativa se encuentra en [Orquestación del modelo y registro de herramientas](ORQUESTACION-DE-MODELO.md), y el inventario funcional se mantiene en el [Catálogo general de consultas conversacionales](../capacidades/CATALOGO-DE-CONSULTAS.md).
 
 Ejemplos candidatos:
 
@@ -64,11 +64,11 @@ La frontera de autenticación ya implementada aplica el siguiente flujo a cualqu
 8. Ejecutar la lectura o preparar la propuesta de escritura.
 9. Devolver únicamente los datos necesarios para responder.
 
-Firebase App Check es obligatorio en la frontera implementada y no reemplaza la autenticación ni la autorización por recurso. La conexión con el proyecto real y su activación en las aplicaciones móviles permanecen pendientes. El contrato completo se documenta en [Autenticación y verificación de la aplicación](AUTHENTICATION.md).
+Firebase App Check es obligatorio en la frontera implementada y no reemplaza la autenticación ni la autorización por recurso. La composición permanente con el proyecto real y su activación en las aplicaciones móviles permanecen pendientes. El contrato de usuario se documenta en [Autenticación y verificación de la aplicación](../seguridad/AUTHENTICATION.md), y la identidad técnica del backend se documenta en [Identidad de servicio y acceso a Firebase](../infraestructura/IDENTIDAD-Y-ACCESO-A-FIREBASE.md).
 
-La frontera transversal de transporte también está implementada: reserva `/api/v1` para capacidades funcionales, genera correlación por petición, normaliza errores públicos, aplica límites de cuerpo y timeout, y emite logs JSON con campos permitidos. El contrato completo se documenta en [Frontera HTTP, errores y observabilidad](HTTP-BOUNDARY.md).
+La frontera transversal de transporte también está implementada: reserva `/api/v1` para capacidades funcionales, genera correlación por petición, normaliza errores públicos, aplica límites de cuerpo y timeout, y emite logs JSON con campos permitidos. El contrato completo se documenta en [Frontera HTTP, errores y observabilidad](../infraestructura/HTTP-BOUNDARY.md).
 
-La lectura del perfil se realiza mediante repositorios que reciben el principal autenticado y proyectan exclusivamente los campos canónicos del perro. El adaptador de snapshot permite desarrollar sin escrituras sobre la fuente compartida y el adaptador de Firestore conserva el mismo puerto para la integración definitiva. Las reglas y limitaciones se documentan en [Acceso al perfil de usuario](USER-PROFILE.md).
+La lectura del perfil se realiza mediante repositorios que reciben el principal autenticado y proyectan exclusivamente los campos canónicos del perro. El adaptador de snapshot permite desarrollar sin escrituras sobre la fuente compartida y el adaptador de Firestore conserva el mismo puerto para la integración definitiva. Las reglas y limitaciones se documentan en [Acceso al perfil de usuario](../datos/USER-PROFILE.md).
 
 ## 4. Límites del modelo
 
@@ -84,7 +84,7 @@ El comportamiento se limitará mediante varias capas complementarias:
 
 El modelo puede proponer qué capacidad utilizar, pero la API decide si esa capacidad existe, si los argumentos son válidos y si el usuario puede ejecutarla.
 
-La seguridad veterinaria y la cuota inicial ya se aplican en el orquestador local antes de invocar el proveedor, con un segundo filtro sobre sus respuestas. Su contrato y sus limitaciones operativas se describen en [Seguridad veterinaria y límites de uso](SEGURIDAD-VETERINARIA-Y-LIMITES.md).
+La seguridad veterinaria y la cuota inicial ya se aplican en el orquestador local antes de invocar el proveedor, con un segundo filtro sobre sus respuestas. Su contrato y sus limitaciones operativas se describen en [Seguridad veterinaria y límites de uso](../seguridad/SEGURIDAD-VETERINARIA-Y-LIMITES.md).
 
 ## 5. Respuestas basadas en datos verificables
 
@@ -179,7 +179,7 @@ Proveedor del modelo
   └─ redacción de respuestas
 ```
 
-Los servicios de dominio deben aislar la lógica de actividad, perfil, relaciones sociales, mensajería y futuras funciones de salud. De este modo, el chatbot consume contratos del producto y no la estructura física de Firestore.
+Los servicios de dominio aíslan la lógica de perfil y actividad, y mantienen una frontera específica para las capacidades de salud. De este modo, el chatbot consume contratos del producto y no la estructura física de Firestore ni las colecciones sociales o de mensajería que permanecen fuera de alcance.
 
 ## 10. Reparto de responsabilidades
 
@@ -212,9 +212,9 @@ Los servicios de dominio deben aislar la lógica de actividad, perfil, relacione
 
 Si la intención implica una escritura, el flujo termina primero en una propuesta pendiente. La persistencia se realiza únicamente tras una confirmación explícita posterior.
 
-## 12. Diseño inicial del catálogo
+## 12. Gobierno del catálogo
 
-Antes de conectar un modelo con datos reales debe definirse un catálogo reducido de preguntas y acciones prioritarias. Para cada elemento se documentará:
+El catálogo mantiene un conjunto controlado de preguntas y acciones prioritarias. Para cada elemento se documentan:
 
 - Intención de producto.
 - Datos mínimos necesarios.
@@ -226,13 +226,13 @@ Antes de conectar un modelo con datos reales debe definirse un catálogo reducid
 - Necesidad o no de confirmación.
 - Casos de prueba funcionales, de seguridad y de privacidad.
 
-El primer catálogo debe ser deliberadamente pequeño. Se ampliará cuando cada capacidad anterior tenga contratos estables, pruebas y observabilidad suficiente.
+El catálogo se amplía únicamente cuando cada nueva capacidad dispone de contratos estables, autorización, pruebas y observabilidad suficiente.
 
 ## 13. Criterios transversales
 
 ### Privacidad
 
-Se minimizarán los datos enviados al proveedor del modelo y se evitará incluir identificadores o atributos que no sean necesarios para responder. La retención y el tratamiento deberán documentarse antes de operar con datos reales.
+Se minimizan los datos enviados al proveedor del modelo y se evitan identificadores o atributos que no sean necesarios para responder. La retención y el tratamiento deben aprobarse antes de enviar datos reales a un proveedor desplegado.
 
 ### Seguridad
 
@@ -246,18 +246,17 @@ Se medirán latencia, errores, capacidades solicitadas, rechazos, consumo y cali
 
 La API conversacional no debe depender de nombres de colecciones o campos de Firestore en sus contratos públicos. Una capa de dominio permitirá corregir o migrar la base de datos sin acoplar las aplicaciones móviles ni el modelo a su estructura interna.
 
-## 14. Siguientes decisiones de arquitectura
+## 14. Decisiones de arquitectura abiertas
 
-Antes de implementar el núcleo conversacional deben cerrarse, al menos:
+Las siguientes decisiones permanecen abiertas o parcialmente implementadas:
 
-1. Casos de uso que formarán el primer catálogo.
-2. Integración operativa del contrato de autenticación implementado con ambas aplicaciones y el entorno Firebase autorizado.
-3. Modelo de autorización por recurso y relación.
-4. Contratos de dominio derivados de los datos existentes.
-5. Proveedor y modelo de lenguaje.
-6. Estrategia de transmisión de respuestas.
-7. Política de conservación de conversaciones y telemetría.
-8. Flujo de confirmación para cada tipo de escritura permitido.
-9. Evaluaciones y umbrales mínimos de calidad y seguridad.
+1. Ampliación del catálogo desde perfil hacia actividad y salud.
+2. Integración operativa del contrato de autenticación con ambas aplicaciones y el entorno Firebase autorizado.
+3. Autorización y persistencia de los nuevos registros de salud.
+4. Proveedor y modelo de lenguaje para los entornos desplegados.
+5. Estrategia de transmisión de respuestas.
+6. Política de conservación de conversaciones y telemetría.
+7. Flujo de propuesta y confirmación para cada escritura permitida.
+8. Evaluaciones y umbrales mínimos de calidad y seguridad.
 
-La autenticación se documenta en [Autenticación y verificación de la aplicación](AUTHENTICATION.md). La estructura actual de Firestore y sus limitaciones conocidas se documentan por separado en [Base de datos de Firestore](FIRESTORE-DATABASE.md).
+La autenticación se documenta en [Autenticación y verificación de la aplicación](../seguridad/AUTHENTICATION.md). La estructura actual de Firestore y sus limitaciones conocidas se documentan por separado en [Base de datos de Firestore](../datos/FIRESTORE-DATABASE.md).

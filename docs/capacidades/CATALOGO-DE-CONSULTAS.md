@@ -14,7 +14,7 @@ Los ejemplos sirven como catálogo funcional y como base para evaluaciones conve
 | Actividad, paseos y estadísticas | Pendiente de `CAPACIDAD-DE-ACTIVIDAD.md` | Planificada |
 | Salud, vacunación y recordatorios | Pendiente de `CAPACIDAD-DE-SALUD.md` | Planificada |
 | Acciones con confirmación | Pendiente de la capacidad funcional correspondiente | Planificada |
-| Seguridad veterinaria y límites | [Seguridad veterinaria y límites de uso](SEGURIDAD-VETERINARIA-Y-LIMITES.md) | Disponible en el runtime conversacional local |
+| Seguridad veterinaria y límites | [Seguridad veterinaria y límites de uso](../seguridad/SEGURIDAD-VETERINARIA-Y-LIMITES.md) | Disponible en el runtime conversacional local |
 
 ## Directorio de mascotas
 

@@ -32,7 +32,7 @@ El directorio de mascotas representa una colección `0..N` asociada al principal
 
 Las consultas de atributos pueden incluir un nombre de mascota. La fuente debe resolverlo únicamente dentro del directorio del principal autenticado y devolver un resultado ausente si no existe. Nunca utiliza un `uid` proporcionado por el modelo ni amplía la búsqueda a mascotas de otras cuentas.
 
-La fuente temporal actual contiene un único perro embebido en `Users/{uid}` y, por tanto, su adaptador solo puede aportar cero o una entrada. Esto no limita el contrato de producto. La consulta Firestore definitiva para múltiples mascotas se implementará cuando se identifiquen y validen la colección real, su relación de propiedad y sus reglas de acceso.
+La estructura actual contiene un único perro embebido en `Users/{uid}` y, por tanto, su adaptador solo puede aportar cero o una entrada. Esto no limita el contrato de producto `0..N`. Una consulta Firestore para múltiples mascotas requiere una fuente, una relación de propiedad y unas reglas de acceso previamente definidas y verificadas.
 
 No contiene identificadores, correo electrónico, nombre del propietario, imágenes, tokens de dispositivo, coordenadas, estado premium, amistades ni estado del paseo. Estos campos tampoco aparecen en los fixtures ni en los logs del adaptador.
 
@@ -63,7 +63,7 @@ La adaptación no inventa mes, día ni zona horaria cuando el origen no los prop
 
 Raza, sexo, sociabilidad y energía se almacenan como enteros. Las etiquetas deben proceder de catálogos contrastados con las aplicaciones iOS y Android y se inyectan mediante `ProfileCatalogs`.
 
-La capacidad conversacional conserva estos enteros como datos disponibles mientras no exista una correspondencia verificada. El resultado los identifica como `catalog_code`, por lo que la aplicación comunica el código exacto sin inferir una raza, sexo, sociabilidad o nivel de energía. La integración conversacional se describe en [Capacidad conversacional de perfil](CAPACIDAD-DE-PERFIL.md).
+La capacidad conversacional conserva estos enteros como datos disponibles mientras no exista una correspondencia verificada. El resultado los identifica como `catalog_code`, por lo que la aplicación comunica el código exacto sin inferir una raza, sexo, sociabilidad o nivel de energía. La integración conversacional se describe en [Capacidad conversacional de perfil](../capacidades/CAPACIDAD-DE-PERFIL.md).
 
 Hasta disponer de esa verificación:
 
@@ -81,11 +81,11 @@ Los catálogos se copian y congelan al configurar el normalizador para impedir c
 
 `FirestoreDogProfileRepository` lee exclusivamente `Users/{uid}` y traduce los fallos del SDK a un error de fuente saneado. La interfaz utiliza protocolos propios para que el dominio y la normalización no dependan de tipos de Firebase.
 
-### Snapshot de desarrollo
+### Fixture de desarrollo
 
-`LocalSnapshotDogProfileRepository` permite validar el producto contra una exportación de solo lectura. Comprueba que el identificador resuelva dentro del directorio configurado, rechaza contratos JSON malformados y nunca escribe en la copia.
+`LocalSnapshotDogProfileRepository` permite validar el producto con fixtures JSON sintéticos y versionados. Comprueba que el identificador resuelva dentro del directorio configurado, rechaza contratos malformados y nunca escribe en la fuente.
 
-Esta fuente es temporal y se utiliza para desarrollar y verificar las capacidades sin afectar a los documentos existentes. El contrato de aplicación se mantiene estable cuando la fuente se sustituya por Firestore.
+Esta fuente se utiliza en desarrollo y pruebas deterministas sin depender de Firebase. El contrato de aplicación se mantiene estable al inyectar el repositorio Firestore.
 
 ## Diagnósticos y privacidad
 
@@ -111,8 +111,6 @@ Las pruebas verifican:
 - Exclusión de correo, token, localización, suscripción y relaciones.
 - Saneamiento de fallos de Firestore.
 
-Además, una auditoría privada ejecuta el normalizador contra los 898 documentos exportados y solo informa de recuentos agregados.
-
 ## Dependencias pendientes
 
 Para cerrar la integración funcional todavía es necesario:
@@ -121,5 +119,5 @@ Para cerrar la integración funcional todavía es necesario:
 2. Identificar la fuente real de múltiples mascotas y su relación con el usuario autenticado.
 3. Implementar el adaptador Firestore del directorio `0..N` sin exponer identificadores de usuario al modelo.
 4. Inicializar el cliente real de Firestore en el runtime finalmente elegido.
-5. Ejecutar la prueba autorizada contra emulador o entorno de desarrollo.
+5. Ejecutar la prueba de integración autenticada contra un entorno aislado cuando esté disponible.
 

@@ -34,7 +34,7 @@ El orquestador separa la instrucción del sistema, los mensajes del usuario, las
 
 Cada tool declara un nombre único, una descripción, un modelo de argumentos Pydantic con propiedades adicionales prohibidas y un manejador de aplicación. Antes de ejecutar un grupo de solicitudes se validan todas sus tools y argumentos, por lo que una solicitud desconocida o inválida impide ejecutar el grupo completo.
 
-Los resultados se serializan como JSON estructurado y tienen un tamaño máximo. Como regla general, el modelo solamente recibe el resultado mínimo devuelto por el manejador. La capacidad de perfil `get_dog_profile` aplica una garantía más estricta: tras la selección de campos por el modelo, la aplicación renderiza directamente la respuesta fundamentada y no realiza una segunda llamada al modelo. Esta capacidad se documenta en [Capacidad conversacional de perfil](CAPACIDAD-DE-PERFIL.md). Las capacidades de actividad y salud pertenecen a sus tareas específicas y todavía no forman parte del registro.
+Los resultados se serializan como JSON estructurado y tienen un tamaño máximo. Como regla general, el modelo solamente recibe el resultado mínimo devuelto por el manejador. La capacidad de perfil `get_dog_profile` aplica una garantía más estricta: tras la selección de campos por el modelo, la aplicación renderiza directamente la respuesta fundamentada y no realiza una segunda llamada al modelo. Esta capacidad se documenta en [Capacidad conversacional de perfil](../capacidades/CAPACIDAD-DE-PERFIL.md). Las capacidades de actividad y salud pertenecen a sus tareas específicas y todavía no forman parte del registro.
 
 ## Contexto conversacional
 
@@ -42,7 +42,7 @@ El almacén inicial mantiene el contexto en memoria, separado por usuario autent
 
 El turno limita el tamaño del mensaje y el número de rondas de tools. Los fallos del proveedor, las respuestas inválidas, las tools desconocidas, los argumentos adicionales y los límites excedidos se convierten en estados controlados sin ejecutar operaciones adicionales.
 
-Antes de invocar el proveedor, el orquestador aplica la política veterinaria determinista y reserva la cuota correspondiente al `uid` autenticado. También comprueba las respuestas directas del proveedor antes de devolverlas. El contrato completo se documenta en [Seguridad veterinaria y límites de uso](SEGURIDAD-VETERINARIA-Y-LIMITES.md).
+Antes de invocar el proveedor, el orquestador aplica la política veterinaria determinista y reserva la cuota correspondiente al `uid` autenticado. También comprueba las respuestas directas del proveedor antes de devolverlas. El contrato completo se documenta en [Seguridad veterinaria y límites de uso](../seguridad/SEGURIDAD-VETERINARIA-Y-LIMITES.md).
 
 ## Adaptador temporal de Ollama
 
