@@ -1,6 +1,9 @@
 import argparse
+import logging
+from datetime import UTC, tzinfo
 from pathlib import Path
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from dappydogs_chatbot_api.adapters.ollama import OllamaModelProvider
 from dappydogs_chatbot_api.adapters.registered_pets import (
@@ -11,6 +14,7 @@ from dappydogs_chatbot_api.application.conversation import (
     ConversationLimitError,
     ConversationOrchestrator,
     ConversationProviderUnavailableError,
+    ConversationQuotaExceededError,
     ConversationToolRejectedError,
     ConversationToolUnavailableError,
     ConversationTurn,
@@ -22,6 +26,10 @@ from dappydogs_chatbot_api.application.profile import GetDogProfile
 from dappydogs_chatbot_api.application.profile_tool import build_dog_profile_tool
 from dappydogs_chatbot_api.application.social import respond_to_social_message
 from dappydogs_chatbot_api.application.tools import ToolRegistry
+from dappydogs_chatbot_api.application.usage import (
+    ConversationEvent,
+    InMemoryDailyUsageLimiter,
+)
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 from dappydogs_chatbot_api.normalization.users import ProfileCatalogs, UserProfileNormalizer
 from dappydogs_chatbot_api.settings import Settings
@@ -32,7 +40,9 @@ their names as a group, or which pet the user means.
 Use get_dog_profile only for questions about attributes of the current dog profile.
 Request only the fields needed to answer the current question.
 Use the field name when the user asks for the dog's name.
-When the user names a specific pet, pass that exact name as pet_name.
+Only when the user provides a proper pet name, pass that exact name as pet_name.
+Generic references such as "my dog", "my pet", "mi perro", or "mi mascota" are not
+pet names, so omit pet_name for them.
 Use only facts returned by the tool and never invent, infer, or translate a catalogue code.
 A field with status available and value_type catalog_code contains real information.
 You must state only that the field is registered with that exact numeric code. Do not
@@ -42,6 +52,18 @@ information is not registered.
 For greetings, thanks, and farewells, answer briefly and naturally without calling a tool.
 Answer concisely in the language used by the user.
 """
+
+LOGGER = logging.getLogger(__name__)
+
+
+def _record_conversation_event(event: ConversationEvent) -> None:
+    LOGGER.info("conversation_event=%s", event.value)
+
+
+def _quota_timezone(settings: Settings) -> tzinfo:
+    if settings.chat_quota_timezone == "UTC":
+        return UTC
+    return ZoneInfo(settings.chat_quota_timezone)
 
 
 def build_chat_orchestrator(
@@ -72,6 +94,11 @@ def build_chat_orchestrator(
         InMemoryConversationStore(),
         system_instruction=SYSTEM_INSTRUCTION,
         direct_responder=respond_to_social_message,
+        usage_limiter=InMemoryDailyUsageLimiter(
+            settings.chat_daily_request_limit,
+            timezone=_quota_timezone(settings),
+        ),
+        event_recorder=_record_conversation_event,
     )
     return orchestrator, provider
 
@@ -140,6 +167,9 @@ def _run_turn(
         return 1
     except ConversationLimitError:
         print("The profile question exceeded a conversation safety limit.")
+        return 1
+    except ConversationQuotaExceededError:
+        print("The daily conversation limit has been reached.")
         return 1
     print(result.content)
     return 0

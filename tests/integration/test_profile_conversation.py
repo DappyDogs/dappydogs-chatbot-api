@@ -183,6 +183,24 @@ def test_profile_tool_accepts_ollama_json_encoded_field_array(tmp_path: Path) ->
     assert result.content == "Tu perro se llama Dappy."
 
 
+@pytest.mark.parametrize("fields", ["['breed']", '"breed"', "breed"])
+def test_profile_tool_accepts_safe_ollama_field_serialization_variants(
+    tmp_path: Path, fields: str
+) -> None:
+    write_profile(tmp_path, "verified-user")
+    provider = FakeProvider(
+        (ModelResponse(tool_calls=(ToolCall("get_dog_profile", {"fields": fields}),)),)
+    )
+    orchestrator = build_orchestrator(tmp_path, provider)
+
+    result = orchestrator.execute(
+        AuthenticatedPrincipal(uid="verified-user", app_id="verified-app"),
+        ConversationTurn("conversation-1", "Dime la raza de mi mascota"),
+    )
+
+    assert result.content == "La raza de tu perro está registrada con el código 7."
+
+
 def test_profile_tool_selects_a_named_pet(tmp_path: Path) -> None:
     write_profile(tmp_path, "verified-user")
     provider = FakeProvider(
@@ -202,6 +220,33 @@ def test_profile_tool_selects_a_named_pet(tmp_path: Path) -> None:
     result = orchestrator.execute(
         AuthenticatedPrincipal(uid="verified-user", app_id="verified-app"),
         ConversationTurn("conversation-1", "¿Qué raza tiene Dappy?"),
+    )
+
+    assert result.content == "La raza de tu perro está registrada con el código 7."
+
+
+@pytest.mark.parametrize("pet_name", ["mi mascota", "mi perro", "my pet", "my dog"])
+def test_profile_tool_does_not_treat_generic_pet_references_as_names(
+    tmp_path: Path, pet_name: str
+) -> None:
+    write_profile(tmp_path, "verified-user")
+    provider = FakeProvider(
+        (
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        "get_dog_profile",
+                        {"fields": "['breed']", "pet_name": pet_name},
+                    ),
+                )
+            ),
+        )
+    )
+    orchestrator = build_orchestrator(tmp_path, provider)
+
+    result = orchestrator.execute(
+        AuthenticatedPrincipal(uid="verified-user", app_id="verified-app"),
+        ConversationTurn("conversation-1", "Dime la raza de mi mascota"),
     )
 
     assert result.content == "La raza de tu perro está registrada con el código 7."

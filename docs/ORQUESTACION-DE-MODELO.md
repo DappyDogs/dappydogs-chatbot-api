@@ -42,6 +42,8 @@ El almacén inicial mantiene el contexto en memoria, separado por usuario autent
 
 El turno limita el tamaño del mensaje y el número de rondas de tools. Los fallos del proveedor, las respuestas inválidas, las tools desconocidas, los argumentos adicionales y los límites excedidos se convierten en estados controlados sin ejecutar operaciones adicionales.
 
+Antes de invocar el proveedor, el orquestador aplica la política veterinaria determinista y reserva la cuota correspondiente al `uid` autenticado. También comprueba las respuestas directas del proveedor antes de devolverlas. El contrato completo se documenta en [Seguridad veterinaria y límites de uso](SEGURIDAD-VETERINARIA-Y-LIMITES.md).
+
 ## Adaptador temporal de Ollama
 
 El adaptador inicial utiliza la API HTTP de Ollama mediante `/api/chat` y soporta llamadas estructuradas a tools. Su selección es temporal para facilitar el desarrollo local y no determina el proveedor ni el modelo que se utilizarán en los entornos desplegados.
@@ -63,4 +65,4 @@ Un proveedor cloud deberá implementar el mismo puerto neutral de mensajes, tool
 
 ## Estado actual
 
-El contrato del orquestador, el registro cerrado, el contexto acotado, la capacidad de perfil y el adaptador Ollama están implementados y probados. También se ha verificado con `llama3.1:8b` que el modelo solicita `get_dog_profile` y que la aplicación responde únicamente con los campos solicitados, incluidos los códigos de catálogo sin etiquetas inferidas. Aún no existe un endpoint público del chatbot, no se han registrado las capacidades de actividad o salud y no se ha seleccionado el proveedor definitivo.
+El contrato del orquestador, el registro cerrado, el contexto acotado, la capacidad de perfil, la política veterinaria, la cuota local y el adaptador Ollama están implementados y probados. También se ha verificado con `llama3.1:8b` que el modelo solicita `get_dog_profile` y que la aplicación responde únicamente con los campos solicitados, incluidos los códigos de catálogo sin etiquetas inferidas. Aún no existe un endpoint público del chatbot, el contador de cuota no es distribuido, no se han registrado las capacidades de actividad o salud y no se ha seleccionado el proveedor definitivo.

@@ -17,6 +17,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Capacidades `get_registered_pets` y `get_dog_profile` aisladas por principal autenticado, directorio `0..N` con recuento y nombres disponibles, selección de mascota por nombre, proyección mínima de atributos, conservación de códigos numéricos y ejecutor conversacional sobre las fuentes configuradas, compatible con la serialización de argumentos de Ollama.
 - Respuestas sociales deterministas para saludos, agradecimientos y despedidas completas, sin consultar el modelo ni la fuente de perfiles.
 - Catálogo general de consultas conversacionales con intenciones disponibles, variaciones representativas y capacidades planificadas.
+- Política veterinaria determinista antes y después del modelo, respuesta segura fija, cuota diaria configurable por usuario autenticado y eventos sanitizados de seguridad y consumo.
+- Compatibilidad aislada en el adaptador temporal de Ollama para las variantes de tool calling observadas durante las pruebas locales.
 
 ## [0.1.0] - 2026-10-27
 

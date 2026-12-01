@@ -2,6 +2,7 @@ from functools import lru_cache
 from math import isfinite
 from typing import Literal
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +24,8 @@ class Settings(BaseSettings):
     model_base_url: str = "http://127.0.0.1:11434"
     model_name: str = "llama3.1:8b"
     model_timeout_seconds: float = 120.0
+    chat_daily_request_limit: int = 15
+    chat_quota_timezone: str = "UTC"
 
     @field_validator("service_name")
     @classmethod
@@ -70,6 +73,25 @@ class Settings(BaseSettings):
         if not isfinite(value) or value <= 0:
             raise ValueError("model_timeout_seconds must be finite and positive")
         return value
+
+    @field_validator("chat_daily_request_limit")
+    @classmethod
+    def validate_chat_daily_request_limit(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("chat_daily_request_limit must be positive")
+        return value
+
+    @field_validator("chat_quota_timezone")
+    @classmethod
+    def validate_chat_quota_timezone(cls, value: str) -> str:
+        normalized = value.strip()
+        if normalized == "UTC":
+            return normalized
+        try:
+            ZoneInfo(normalized)
+        except ZoneInfoNotFoundError as error:
+            raise ValueError("chat_quota_timezone must be a valid IANA timezone") from error
+        return normalized
 
     @property
     def is_production(self) -> bool:

@@ -1,4 +1,5 @@
 import json
+from ast import literal_eval
 from collections.abc import Mapping
 from typing import Any
 
@@ -19,20 +20,56 @@ from dappydogs_chatbot_api.application.tools import (
 )
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 
+_GENERIC_PET_REFERENCES = frozenset(
+    {
+        "el perro",
+        "la mascota",
+        "mi mascota",
+        "mi perro",
+        "my dog",
+        "my pet",
+        "the dog",
+        "the pet",
+    }
+)
+
 
 class DogProfileToolArguments(ToolArguments):
-    fields: tuple[ProfileAttribute, ...] = Field(min_length=1, max_length=len(ProfileAttribute))
-    pet_name: str | None = Field(default=None, min_length=1, max_length=100)
+    fields: tuple[ProfileAttribute, ...] = Field(
+        min_length=1,
+        max_length=len(ProfileAttribute),
+        description=(
+            "Profile fields requested by the user. Use ['name'] for the pet's name, "
+            "['breed'] for breed, ['birth_date'] for birth date, ['gender'] for sex, "
+            "['sociability'] for sociability, and ['energy'] for energy. Never send an "
+            "empty array."
+        ),
+        examples=[["name"], ["breed"]],
+    )
+    pet_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description=(
+            "Exact proper name explicitly provided by the user. Omit for generic references."
+        ),
+    )
 
     @field_validator("fields", mode="before")
     @classmethod
     def parse_json_encoded_fields(cls, value: object) -> object:
         if not isinstance(value, str):
             return value
+        normalized = value.strip()
         try:
-            decoded = json.loads(value)
+            decoded = json.loads(normalized)
         except json.JSONDecodeError:
-            return value
+            try:
+                decoded = literal_eval(normalized)
+            except SyntaxError, ValueError:
+                decoded = normalized
+        if isinstance(decoded, str):
+            return [decoded]
         return decoded
 
     @field_validator("fields")
@@ -50,8 +87,12 @@ class DogProfileToolArguments(ToolArguments):
         if value is None:
             return None
         normalized = value.strip()
+        if normalized.casefold() in {"null", "none"}:
+            return None
         if not normalized:
             raise ValueError("pet_name cannot be blank")
+        if normalized.casefold() in _GENERIC_PET_REFERENCES:
+            return None
         return normalized
 
 
@@ -82,7 +123,9 @@ def build_dog_profile_tool(capability: GetDogProfile) -> RegisteredTool[DogProfi
         name="get_dog_profile",
         description=(
             "Return only the requested dog profile fields for the authenticated user. "
-            "When the user names a pet, pass that exact name in pet_name. "
+            "Only when the user provides a proper pet name, pass that exact name in "
+            "pet_name. Generic references such as 'my dog', 'my pet', 'mi perro', or "
+            "'mi mascota' are not names, so omit pet_name for them. "
             "A catalogue field with value_type catalog_code is available and its numeric "
             "value must be reported exactly without qualifying it as missing or unregistered."
         ),

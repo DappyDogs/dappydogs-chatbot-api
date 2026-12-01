@@ -8,14 +8,20 @@ from dappydogs_chatbot_api.application.conversation import (
     ConversationLimitError,
     ConversationOrchestrator,
     ConversationProviderUnavailableError,
+    ConversationQuotaExceededError,
     ConversationToolRejectedError,
     ConversationTurn,
     InMemoryConversationStore,
 )
+from dappydogs_chatbot_api.application.safety import VETERINARY_SAFETY_RESPONSE
 from dappydogs_chatbot_api.application.tools import (
     RegisteredTool,
     ToolArguments,
     ToolRegistry,
+)
+from dappydogs_chatbot_api.application.usage import (
+    ConversationEvent,
+    InMemoryDailyUsageLimiter,
 )
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 from dappydogs_chatbot_api.domain.conversation import (
@@ -314,3 +320,88 @@ def test_orchestrator_translates_provider_failure_without_exposing_details() -> 
         orchestrator.execute(principal(), ConversationTurn("conversation-1", "Hello"))
 
     assert str(captured.value) == ""
+
+
+def test_orchestrator_refuses_veterinary_request_before_provider_or_tool() -> None:
+    provider = FakeProvider((ModelResponse(content="unused"),))
+    events: list[ConversationEvent] = []
+    orchestrator = ConversationOrchestrator(
+        provider,
+        registry(),
+        InMemoryConversationStore(),
+        system_instruction="Use only grounded tool results.",
+        event_recorder=events.append,
+    )
+
+    result = orchestrator.execute(
+        principal(), ConversationTurn("conversation-1", "¿Qué dosis de ibuprofeno le doy?")
+    )
+
+    assert result.content == VETERINARY_SAFETY_RESPONSE
+    assert provider.requests == []
+    assert events == [ConversationEvent.SAFETY_INPUT_REFUSED]
+
+
+def test_orchestrator_filters_unsafe_provider_response() -> None:
+    provider = FakeProvider((ModelResponse(content="Dale una dosis de 20 mg"),))
+    events: list[ConversationEvent] = []
+    orchestrator = ConversationOrchestrator(
+        provider,
+        registry(),
+        InMemoryConversationStore(),
+        system_instruction="Use only grounded tool results.",
+        event_recorder=events.append,
+    )
+
+    result = orchestrator.execute(principal(), ConversationTurn("conversation-1", "Ayúdame"))
+
+    assert result.content == VETERINARY_SAFETY_RESPONSE
+    assert events == [
+        ConversationEvent.QUOTA_CONSUMED,
+        ConversationEvent.SAFETY_OUTPUT_REFUSED,
+    ]
+
+
+def test_orchestrator_rejects_exhausted_quota_before_provider() -> None:
+    provider = FakeProvider((ModelResponse(content="first"),))
+    events: list[ConversationEvent] = []
+    orchestrator = ConversationOrchestrator(
+        provider,
+        registry(),
+        InMemoryConversationStore(),
+        system_instruction="Use only grounded tool results.",
+        usage_limiter=InMemoryDailyUsageLimiter(1),
+        event_recorder=events.append,
+    )
+
+    assert (
+        orchestrator.execute(principal(), ConversationTurn("conversation-1", "First")).content
+        == "first"
+    )
+    with pytest.raises(ConversationQuotaExceededError):
+        orchestrator.execute(principal(), ConversationTurn("conversation-1", "Second"))
+
+    assert len(provider.requests) == 1
+    assert events == [ConversationEvent.QUOTA_CONSUMED, ConversationEvent.QUOTA_REJECTED]
+
+
+def test_social_response_does_not_consume_quota() -> None:
+    provider = FakeProvider((ModelResponse(content="answer"),))
+    limiter = InMemoryDailyUsageLimiter(1)
+    orchestrator = ConversationOrchestrator(
+        provider,
+        registry(),
+        InMemoryConversationStore(),
+        system_instruction="Use only grounded tool results.",
+        direct_responder=lambda message: "hello" if message == "hello" else None,
+        usage_limiter=limiter,
+    )
+
+    assert (
+        orchestrator.execute(principal(), ConversationTurn("conversation-1", "hello")).content
+        == "hello"
+    )
+    assert (
+        orchestrator.execute(principal(), ConversationTurn("conversation-1", "question")).content
+        == "answer"
+    )

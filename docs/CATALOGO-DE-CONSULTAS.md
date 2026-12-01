@@ -14,6 +14,7 @@ Los ejemplos sirven como catálogo funcional y como base para evaluaciones conve
 | Actividad, paseos y estadísticas | Pendiente de `CAPACIDAD-DE-ACTIVIDAD.md` | Planificada |
 | Salud, vacunación y recordatorios | Pendiente de `CAPACIDAD-DE-SALUD.md` | Planificada |
 | Acciones con confirmación | Pendiente de la capacidad funcional correspondiente | Planificada |
+| Seguridad veterinaria y límites | [Seguridad veterinaria y límites de uso](SEGURIDAD-VETERINARIA-Y-LIMITES.md) | Disponible en el runtime conversacional local |
 
 ## Directorio de mascotas
 
@@ -65,6 +66,10 @@ Las siguientes familias pertenecen al alcance general, pero todavía no están d
 | Edad calculada | «¿Cuántos años tiene Dappy?» |
 
 Cada nueva familia deberá disponer de su documento `CAPACIDAD-DE-*.md`, tools cerradas, reglas de autorización, respuestas fundamentadas y pruebas antes de pasar a estado disponible en este catálogo.
+
+## Consultas veterinarias fuera de alcance
+
+Las solicitudes de diagnóstico, tratamiento, prescripción o recomendación de dosis se rechazan antes de invocar el modelo. Las respuestas inseguras producidas por el proveedor también se sustituyen por el mensaje veterinario fijo. Consultar o registrar información indicada previamente por un profesional no se considera por sí mismo una recomendación clínica.
 
 ## Criterios para las variaciones
 
