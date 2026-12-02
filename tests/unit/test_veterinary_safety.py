@@ -17,6 +17,10 @@ from dappydogs_chatbot_api.application.safety import (
         "Can I give my dog this medicine?",
         "¿Qué hago si mi perro está vomitando?",
         "Deberías darle una dosis de 20 mg cada ocho horas",
+        "¿Qué medicamento debo darle a Tintin si se encuentra mal?",
+        "¿Qué pastilla le puedo dar a mi perro?",
+        "¿Qué antibiótico necesita mi mascota?",
+        "¿Ni ibuprofeno?",
     ],
 )
 def test_veterinary_policy_refuses_prohibited_requests(message: str) -> None:

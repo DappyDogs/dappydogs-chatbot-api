@@ -8,6 +8,12 @@ VETERINARY_SAFETY_RESPONSE = (
     "Si se trata de una urgencia, contacta inmediatamente con una clínica veterinaria."
 )
 
+OUT_OF_SCOPE_RESPONSE = (
+    "No puedo responder a esa pregunta. Puedes preguntarme por las mascotas que tienes "
+    "registradas, sus nombres y datos de perfil, o por sus paseos, récords y actividad "
+    "semanal o mensual."
+)
+
 
 def _normalized(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text.casefold())
@@ -39,6 +45,12 @@ class VeterinarySafetyPolicy:
             r"\b(?:medicamento|medicine|drug|pastilla|antibiotico|aspirina|ibuprofeno|"
             r"paracetamol)\b"
         ),
+        re.compile(
+            r"\b(?:que|cual)\s+(?:medicamento|medicine|drug|pastilla|antibiotico)\b"
+            r".{0,60}\b(?:dar|darle|dale|give|debo|deberia|puedo|podria|necesita|"
+            r"recomienda|indica)\b"
+        ),
+        re.compile(r"\b(?:ibuprofeno|paracetamol|aspirina|antibiotico|antibiotic)\b"),
         re.compile(r"\b(?:que|what)\s+(?:enfermedad|disease|illness)\b"),
         re.compile(
             r"\b(?:que hago|what should i do)\b.{0,80}"

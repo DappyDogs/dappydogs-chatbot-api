@@ -16,10 +16,16 @@ class MessageRole(StrEnum):
 class ToolCall:
     name: str
     arguments: Mapping[str, Any]
+    call_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise ValueError("tool name cannot be empty")
+        if self.call_id is not None:
+            if not self.call_id.strip():
+                raise ValueError("tool call id cannot be empty")
+            if len(self.call_id) > 256:
+                raise ValueError("tool call id cannot exceed 256 characters")
         object.__setattr__(self, "arguments", MappingProxyType(dict(self.arguments)))
 
 

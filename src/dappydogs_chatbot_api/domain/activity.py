@@ -15,6 +15,14 @@ class RouteDataEventCategory(StrEnum):
     ZERO_DISTANCE = "zero_distance"
 
 
+class WalkRecordSelector(StrEnum):
+    LATEST = "latest"
+    LONGEST_DURATION = "longest_duration"
+    SHORTEST_DURATION = "shortest_duration"
+    LONGEST_DISTANCE = "longest_distance"
+    SHORTEST_DISTANCE = "shortest_distance"
+
+
 @dataclass(frozen=True, slots=True)
 class RouteDataEvent:
     category: RouteDataEventCategory

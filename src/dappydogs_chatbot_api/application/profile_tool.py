@@ -147,8 +147,63 @@ def _render_response(
     raw_fields = payload.get("fields")
     if not isinstance(raw_fields, Mapping):
         raise ToolExecutionError
+    if len(fields) > 1:
+        return _render_profile_table(raw_fields, fields, pet_name=pet_name)
     sentences = [_render_field(field, raw_fields.get(field.value)) for field in fields]
     return " ".join(sentences)
+
+
+def _render_profile_table(
+    raw_fields: Mapping[str, object],
+    fields: tuple[ProfileAttribute, ...],
+    *,
+    pet_name: str | None,
+) -> str:
+    title_name = pet_name
+    raw_name = raw_fields.get(ProfileAttribute.NAME.value)
+    if isinstance(raw_name, Mapping) and raw_name.get("status") == "available":
+        value = raw_name.get("value")
+        if isinstance(value, str):
+            title_name = value
+    title = f"Perfil de {_markdown_text(title_name)}" if title_name else "Perfil de la mascota"
+    rows = [
+        f"| {_profile_field_label(field)} | "
+        f"{_profile_table_value(field, raw_fields.get(field.value))} |"
+        for field in fields
+    ]
+    return "\n".join((f"### {title}", "", "| Dato | Valor |", "|---|---|", *rows))
+
+
+def _profile_field_label(field: ProfileAttribute) -> str:
+    return {
+        ProfileAttribute.NAME: "Nombre",
+        ProfileAttribute.BIRTH_DATE: "Fecha de nacimiento",
+        ProfileAttribute.BREED: "Raza",
+        ProfileAttribute.GENDER: "Sexo",
+        ProfileAttribute.SOCIABILITY: "Sociabilidad",
+        ProfileAttribute.ENERGY: "Energía",
+    }[field]
+
+
+def _profile_table_value(field: ProfileAttribute, raw_value: object) -> str:
+    if not isinstance(raw_value, Mapping):
+        raise ToolExecutionError
+    if raw_value.get("status") == "unavailable":
+        return "No registrado"
+    value = raw_value.get("value")
+    if field is ProfileAttribute.NAME and isinstance(value, str):
+        return _markdown_text(value)
+    if field is ProfileAttribute.BIRTH_DATE and isinstance(value, str):
+        return value[:4] if raw_value.get("precision") == "year" else value
+    if raw_value.get("value_type") == "catalog_code" and isinstance(value, int):
+        return f"Código {value}"
+    if raw_value.get("value_type") == "catalog_label" and isinstance(value, str):
+        return _markdown_text(value)
+    raise ToolExecutionError
+
+
+def _markdown_text(value: str) -> str:
+    return safe_text(value).replace("|", "\\|")
 
 
 def _render_field(field: ProfileAttribute, raw_value: object) -> str:

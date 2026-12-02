@@ -42,7 +42,12 @@ class FirestoreRouteQuery(Protocol):
 
     def start_after(self, document_fields: Mapping[str, object]) -> FirestoreRouteQuery: ...
 
-    def stream(self, *, timeout: float) -> Iterable[FirestoreRouteSnapshot]: ...
+    def stream(
+        self,
+        *,
+        timeout: float,
+        retry: object | None,
+    ) -> Iterable[FirestoreRouteSnapshot]: ...
 
 
 class FirestoreRouteDocumentReference(Protocol):
@@ -79,7 +84,7 @@ class FirestoreRouteRepository:
         try:
             collection = self._client.collection("Routes")
             query = self._build_query(collection, principal, request)
-            snapshots = tuple(query.stream(timeout=self._timeout_seconds))
+            snapshots = tuple(query.stream(timeout=self._timeout_seconds, retry=None))
         except Exception as error:
             raise RouteSourceError("Route source is unavailable") from error
         page = self._normalize_page(principal, request, snapshots)

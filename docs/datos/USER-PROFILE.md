@@ -36,6 +36,8 @@ La estructura actual contiene un único perro embebido en `Users/{uid}` y, por t
 
 No contiene identificadores, correo electrónico, nombre del propietario, imágenes, tokens de dispositivo, coordenadas, estado premium, amistades ni estado del paseo. Estos campos tampoco aparecen en los fixtures ni en los logs del adaptador.
 
+La fuente heredada puede contener `userCreationTime`, que representa la creación de la cuenta de usuario. No existe un campo contrastado de creación de la mascota, por lo que el producto no utiliza ese valor para responder cuándo se añadió o registró un perro.
+
 ## Estados de los datos de origen
 
 El contrato bruto diferencia para cada campo relevante:

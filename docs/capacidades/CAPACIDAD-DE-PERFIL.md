@@ -11,7 +11,7 @@ Las capacidades `get_registered_pets` y `get_dog_profile` permiten consultar las
 flowchart TB
     USER["Pregunta del usuario"]
     ORCH["Orquestador"]
-    MODEL["Proveedor del modelo<br/>Ollama durante el desarrollo"]
+    MODEL["OpenAI<br/>API Responses"]
     SELECT["Selección de capacidad y argumentos"]
     TOOL["get_registered_pets<br/>o<br/>get_dog_profile"]
     SNAPSHOT["Fuente de perfiles"]
@@ -31,7 +31,7 @@ Ninguna tool acepta `uid`, rutas de Firebase ni propiedades adicionales. Los rep
 
 ## Directorio de mascotas
 
-`get_registered_pets` devuelve una colección `0..N` con el recuento total, una referencia interna por mascota y los nombres disponibles. El recuento es independiente del número de nombres incluidos, por lo que una consulta agregada de base de datos puede conservar el total real aunque la lista esté paginada. Permite responder preguntas de existencia, cantidad, listado y selección, por ejemplo «¿cuántas mascotas tengo?» o «¿cómo se llaman?». El contrato no limita el producto a una sola mascota.
+`get_registered_pets` devuelve una colección `0..N` con el recuento total, una referencia interna por mascota y los nombres disponibles. El recuento es independiente del número de nombres incluidos, por lo que una consulta agregada de base de datos puede conservar el total real aunque la lista esté paginada. Permite responder preguntas de existencia, cantidad, listado y selección, por ejemplo «¿cuántas mascotas tengo?» o «¿cómo se llaman?». Su contrato de presentación diferencia entre existencia, recuento, recuento exclusivamente numérico, nombres y resumen. El contrato no limita el producto a una sola mascota.
 
 Cuando el usuario menciona una mascota por su nombre, `get_dog_profile` recibe `pet_name` y el repositorio resuelve ese nombre exclusivamente dentro de las mascotas del principal autenticado. El nombre se compara sin distinguir mayúsculas y minúsculas; una selección inexistente devuelve `not_found`. La tool no acepta identificadores de usuario ni permite elegir mascotas de otra cuenta.
 
@@ -58,7 +58,7 @@ La tool diferencia tres situaciones:
 
 Cada campo solicitado tiene estado `available` o `unavailable`. Los catálogos sin correspondencia móvil siguen estando disponibles con `value_type: catalog_code` y su valor numérico. La respuesta comunica ese código sin inferir una etiqueta.
 
-El renderizado determinista impide que el modelo sustituya un código por una etiqueta inferida, añada hechos ajenos al resultado o convierta un valor disponible en información ausente. Una instrucción del usuario que solicite ignorar la tool no modifica este comportamiento.
+El renderizado determinista impide que el modelo sustituya un código por una etiqueta inferida, añada hechos ajenos al resultado o convierta un valor disponible en información ausente. Una instrucción del usuario que solicite ignorar la tool no modifica este comportamiento. Una consulta de un único atributo produce una frase breve; cuando se solicitan varios campos, la presentación utiliza una tabla Markdown para facilitar su lectura sin alterar el payload estructurado.
 
 ## Catálogo inicial de preguntas
 
@@ -85,7 +85,7 @@ Los mensajes completos de saludo, agradecimiento o despedida se resuelven de for
 
 ## Ejecución con el fixture anonimizado
 
-Ollama debe estar iniciado y contener el modelo configurado. La ejecución de una única pregunta es:
+La variable `OPENAI_API_KEY` debe contener una credencial válida. La ejecución de una única pregunta es:
 
 ```powershell
 .venv\Scripts\python.exe -m dappydogs_chatbot_api.chat `
@@ -104,12 +104,11 @@ Para mantener una conversación interactiva se omite `--question`:
 
 El comando termina al escribir `exit` o `quit`.
 
-El adaptador admite que Ollama serialice el array cerrado de campos como una cadena JSON. La cadena se decodifica antes de validarla, pero no se aceptan campos desconocidos, duplicados ni propiedades adicionales.
+La entrada cerrada de campos admite una cadena JSON equivalente como normalización defensiva. La cadena se decodifica antes de validarla, pero no se aceptan campos desconocidos, duplicados ni propiedades adicionales.
 
 ## Limitaciones actuales
 
 - El ejecutor local simula un principal autenticado para desarrollo; no sustituye la frontera HTTP con Firebase Auth y App Check.
-- Ollama y `llama3.1:8b` son recursos temporales de desarrollo.
 - Las correspondencias móviles de raza, sexo, sociabilidad y energía siguen pendientes.
 - La ubicación y el esquema de una fuente de múltiples mascotas todavía no están definidos; la estructura actual de `Users` representa como máximo una mascota por cuenta.
 - El historial solo vive en memoria y se pierde al terminar el proceso.

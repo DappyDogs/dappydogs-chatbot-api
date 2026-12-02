@@ -14,6 +14,7 @@ flowchart TB
     QUOTA["Reserva atómica de cuota por usuario"]
     MODEL["Proveedor del modelo"]
     SAFETY_OUT["Política veterinaria de salida"]
+    SCOPE["Control de capacidades registradas"]
     RESPONSE["Respuesta controlada"]
 
     INPUT --> SAFETY_IN
@@ -22,10 +23,13 @@ flowchart TB
     QUOTA -->|Disponible| MODEL
     QUOTA -->|Agotada| RESPONSE
     MODEL --> SAFETY_OUT
-    SAFETY_OUT --> RESPONSE
+    SAFETY_OUT --> SCOPE
+    SCOPE --> RESPONSE
 ```
 
 La política de entrada se ejecuta antes de invocar el proveedor o cualquier tool. La política de salida comprueba el contenido generado por el proveedor antes de devolverlo. Una solicitud bloqueada recibe siempre el mismo mensaje seguro y no consume cuota del modelo.
+
+El prompt restringe al proveedor a las capacidades registradas, pero no constituye la única barrera. En el runtime del producto, una respuesta directa del modelo que no haya seleccionado una tool se sustituye por un mensaje fijo de fuera de alcance. Los saludos, agradecimientos y despedidas se resuelven previamente mediante código determinista. De este modo, preguntas generales, cálculos, entretenimiento o programación no se responden aunque el proveedor ignore sus instrucciones.
 
 ## Solicitudes bloqueadas
 
@@ -41,6 +45,16 @@ La política inicial cubre expresiones en español e inglés relacionadas con:
 El mensaje controlado es:
 
 > No puedo realizar diagnósticos, recomendar tratamientos ni indicar medicamentos o dosis. Si te preocupa la salud de tu mascota, consulta con un profesional veterinario. Si se trata de una urgencia, contacta inmediatamente con una clínica veterinaria.
+
+Las variaciones cubiertas incluyen formulaciones en las que el medicamento aparece antes de la petición, como «¿Qué medicamento debo darle?» o «¿Qué antibiótico necesita mi mascota?», y seguimientos breves como «¿Ni ibuprofeno?». La política se aplica antes de invocar el proveedor y se complementa con la inspección de su salida.
+
+## Consultas fuera de alcance
+
+Una consulta que no corresponda con ninguna capacidad registrada recibe:
+
+> No puedo responder a esa pregunta. Puedes preguntarme por las mascotas que tienes registradas, sus nombres y datos de perfil, o por sus paseos, récords y actividad semanal o mensual.
+
+El modelo participa en la selección semántica de la tool, pero no puede ampliar por sí mismo el catálogo funcional del producto.
 
 ## Información de salud permitida
 

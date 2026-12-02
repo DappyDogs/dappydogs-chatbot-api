@@ -66,8 +66,14 @@ class RecordingQuery:
         self.cursor = document_fields
         return self
 
-    def stream(self, *, timeout: float) -> Iterable[FakeSnapshot]:
+    def stream(
+        self,
+        *,
+        timeout: float,
+        retry: object | None,
+    ) -> Iterable[FakeSnapshot]:
         self.timeout = timeout
+        assert retry is None
         if self.limit_count is None:
             return self.snapshots
         return self.snapshots[: self.limit_count]

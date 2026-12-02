@@ -1,12 +1,14 @@
 from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from dappydogs_chatbot_api.domain.activity import (
     RoutePageRequest,
     RoutePeriod,
     WalkRecord,
+    WalkRecordSelector,
 )
 from dappydogs_chatbot_api.domain.activity_statistics import (
     ActivityComparison,
@@ -42,6 +44,23 @@ class ActivityPeriodFactory:
             tzinfo=self._timezone,
         )
         return RoutePeriod(local_start, local_now)
+
+    def previous_week(self) -> RoutePeriod:
+        current = self.current_week()
+        local_end = current.start.astimezone(self._timezone)
+        return RoutePeriod(local_end - timedelta(days=7), local_end)
+
+    def previous_month(self) -> RoutePeriod:
+        current = self.current_month()
+        local_end = current.start.astimezone(self._timezone)
+        if local_end.month == 1:
+            local_start = local_end.replace(year=local_end.year - 1, month=12)
+        else:
+            local_start = local_end.replace(month=local_end.month - 1)
+        return RoutePeriod(local_start, local_end)
+
+    def all_history(self) -> RoutePeriod:
+        return RoutePeriod(datetime(1970, 1, 1, tzinfo=ZoneInfo("UTC")), self._local_now())
 
     def _local_now(self) -> datetime:
         now = self._clock()
@@ -137,6 +156,31 @@ class ActivityStatisticsService:
     ) -> ActivitySummary:
         return self._calculator.summarize(self._records_for(principal, period), period)
 
+    def select_walk(
+        self,
+        principal: AuthenticatedPrincipal,
+        period: RoutePeriod,
+        selector: WalkRecordSelector,
+    ) -> WalkRecord | None:
+        records = (
+            record for record in self._records_for(principal, period) if record.distance_meters > 0
+        )
+        if selector is WalkRecordSelector.LATEST:
+            return _select_optional(records, key=lambda record: record.started_at, use_max=True)
+        if selector is WalkRecordSelector.LONGEST_DURATION:
+            return _select_optional(
+                records, key=lambda record: record.duration_seconds, use_max=True
+            )
+        if selector is WalkRecordSelector.SHORTEST_DURATION:
+            return _select_optional(
+                records, key=lambda record: record.duration_seconds, use_max=False
+            )
+        return _select_optional(
+            records,
+            key=lambda record: record.distance_meters,
+            use_max=selector is WalkRecordSelector.LONGEST_DISTANCE,
+        )
+
     def _records_for(
         self,
         principal: AuthenticatedPrincipal,
@@ -176,6 +220,18 @@ class ActivityStatisticsService:
 
 class ActivityStatisticsSourceError(Exception):
     """Signal incomplete route pagination without exposing source details."""
+
+
+def _select_optional(
+    records: Iterable[WalkRecord],
+    *,
+    key: Callable[[WalkRecord], Any],
+    use_max: bool,
+) -> WalkRecord | None:
+    try:
+        return (max if use_max else min)(records, key=key)
+    except ValueError:
+        return None
 
 
 def _percentage_change(current: Decimal, baseline: Decimal) -> Decimal | None:

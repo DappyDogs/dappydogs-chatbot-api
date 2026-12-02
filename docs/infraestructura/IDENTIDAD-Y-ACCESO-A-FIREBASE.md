@@ -2,7 +2,7 @@
 
 ## Estado del documento
 
-Este documento describe el contrato de identidad con el que la API de Dappy Dogs verifica credenciales y accede a los datos autorizados de Firebase. Los adaptadores de autenticación y lectura existen, y el repositorio de paseos se ha verificado mediante una consulta real de solo lectura. El ensamblado permanente de Firebase Admin y Firestore durante el arranque de la aplicación todavía no forma parte del ejecutable.
+Este documento describe el contrato de identidad con el que la API de Dappy Dogs verifica credenciales y accede a los datos autorizados de Firebase. Los adaptadores de autenticación y lectura existen, el repositorio de paseos se ha verificado mediante una consulta real de solo lectura y el ejecutable puede componer Firestore de forma explícita cuando se configura el proyecto.
 
 ## Dos identidades diferentes
 
@@ -34,7 +34,7 @@ La composición de Firebase mantiene explícitos los parámetros no secretos del
 - Identificador de la base de datos de Firestore.
 - Timeout de las operaciones de lectura.
 
-El contrato de configuración reserva estos valores para la configuración tipada del proceso; su incorporación al ejecutable permanece pendiente. ADC aporta la identidad, pero no actúa como fuente implícita para elegir el proyecto ni la base de datos. Los secretos del proveedor del modelo u otros servicios no forman parte de esta conexión.
+La configuración tipada utiliza `DAPPYDOGS_FIRESTORE_PROJECT_ID`, `DAPPYDOGS_FIRESTORE_DATABASE_ID` y `DAPPYDOGS_FIRESTORE_TIMEOUT_SECONDS`. ADC aporta la identidad, pero no actúa como fuente implícita para elegir el proyecto ni la base de datos. Si el proyecto no está configurado, el ejecutable no inicializa el cliente ni registra las tools de actividad. Los secretos del proveedor del modelo u otros servicios no forman parte de esta conexión.
 
 ## Frontera de composición
 
@@ -84,7 +84,7 @@ Las escrituras nuevas de salud y cuidados pertenecen a contratos separados, con 
 
 El repositorio contiene la verificación de Firebase Auth y App Check, los puertos de aplicación y los adaptadores de lectura para perfiles y paseos. También se ha comprobado que el repositorio de paseos puede ejecutar una consulta real, paginada y acotada mediante ADC sin modificar la base de datos.
 
-La aplicación ejecutable todavía no inicializa automáticamente Firebase Admin ni selecciona los repositorios Firestore durante el arranque. Hasta que esa composición esté implementada, el chat local continúa utilizando las fuentes configuradas para desarrollo y pruebas. Esta limitación evita confundir una verificación técnica puntual con una integración permanente del producto.
+La aplicación ejecutable inicializa el cliente de Firestore mediante ADC únicamente cuando recibe un proyecto y una base de datos explícitos. En ese caso inyecta el cliente en `FirestoreRouteRepository`, registra las tools de actividad y conserva el perfil sobre la fuente configurada para desarrollo. Sin configuración de Firestore, el chat continúa funcionando sin acceso a paseos. Esta composición no concede capacidades de escritura: el único adaptador conectado para `Routes` expone operaciones de lectura filtradas, proyectadas, paginadas y acotadas.
 
 ## Evidencia y validación
 

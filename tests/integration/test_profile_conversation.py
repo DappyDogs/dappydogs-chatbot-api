@@ -20,7 +20,10 @@ from dappydogs_chatbot_api.application.pets import GetRegisteredPets
 from dappydogs_chatbot_api.application.pets_tool import build_registered_pets_tool
 from dappydogs_chatbot_api.application.profile import GetDogProfile
 from dappydogs_chatbot_api.application.profile_tool import build_dog_profile_tool
-from dappydogs_chatbot_api.application.social import respond_to_social_message
+from dappydogs_chatbot_api.application.social import (
+    respond_to_social_message,
+    should_end_conversation,
+)
 from dappydogs_chatbot_api.application.tools import ToolRegistry
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 from dappydogs_chatbot_api.domain.conversation import (
@@ -86,6 +89,7 @@ def build_orchestrator(
         InMemoryConversationStore(),
         system_instruction="Use only the profile tool result.",
         direct_responder=respond_to_social_message if with_social_responses else None,
+        conversation_ender=should_end_conversation if with_social_responses else None,
     )
 
 
@@ -107,7 +111,11 @@ def test_profile_tool_is_grounded_in_authenticated_local_snapshot(tmp_path: Path
     )
 
     assert result.content == (
-        "Tu perro se llama Dappy. La raza de tu perro está registrada con el código 7."
+        "### Perfil de Dappy\n\n"
+        "| Dato | Valor |\n"
+        "|---|---|\n"
+        "| Nombre | Dappy |\n"
+        "| Raza | Código 7 |"
     )
     assert len(provider.requests) == 1
     schema = provider.tools[0].parameters
@@ -156,6 +164,36 @@ def test_profile_tool_reports_single_registered_pet(tmp_path: Path) -> None:
     assert result.content == "Tienes una mascota registrada: Dappy."
 
 
+def test_profile_tool_returns_only_the_requested_count(tmp_path: Path) -> None:
+    write_profile(tmp_path, "verified-user")
+    provider = FakeProvider(
+        (ModelResponse(tool_calls=(ToolCall("get_registered_pets", {"output": "count_only"}),)),)
+    )
+    orchestrator = build_orchestrator(tmp_path, provider)
+
+    result = orchestrator.execute(
+        AuthenticatedPrincipal(uid="verified-user", app_id="verified-app"),
+        ConversationTurn("conversation-1", "Dime solamente el número de mascotas"),
+    )
+
+    assert result.content == "1"
+
+
+def test_profile_tool_returns_only_pet_names(tmp_path: Path) -> None:
+    write_profile(tmp_path, "verified-user")
+    provider = FakeProvider(
+        (ModelResponse(tool_calls=(ToolCall("get_registered_pets", {"output": "names"}),)),)
+    )
+    orchestrator = build_orchestrator(tmp_path, provider)
+
+    result = orchestrator.execute(
+        AuthenticatedPrincipal(uid="verified-user", app_id="verified-app"),
+        ConversationTurn("conversation-1", "¿Cómo dices que se llama?"),
+    )
+
+    assert result.content == "Tu mascota se llama Dappy."
+
+
 def test_profile_tool_reports_zero_pets_when_user_document_is_absent(tmp_path: Path) -> None:
     provider = FakeProvider((ModelResponse(tool_calls=(ToolCall("get_registered_pets", {}),)),))
     orchestrator = build_orchestrator(tmp_path, provider)
@@ -168,7 +206,7 @@ def test_profile_tool_reports_zero_pets_when_user_document_is_absent(tmp_path: P
     assert result.content == "No tienes ninguna mascota registrada."
 
 
-def test_profile_tool_accepts_ollama_json_encoded_field_array(tmp_path: Path) -> None:
+def test_profile_tool_accepts_json_encoded_field_array(tmp_path: Path) -> None:
     write_profile(tmp_path, "verified-user")
     provider = FakeProvider(
         (ModelResponse(tool_calls=(ToolCall("get_dog_profile", {"fields": '["name"]'}),)),)
@@ -184,7 +222,7 @@ def test_profile_tool_accepts_ollama_json_encoded_field_array(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize("fields", ["['breed']", '"breed"', "breed"])
-def test_profile_tool_accepts_safe_ollama_field_serialization_variants(
+def test_profile_tool_accepts_safe_field_serialization_variants(
     tmp_path: Path, fields: str
 ) -> None:
     write_profile(tmp_path, "verified-user")
@@ -286,6 +324,7 @@ def test_social_message_does_not_call_model_or_profile_tool(tmp_path: Path) -> N
     )
 
     assert result.content == "¡Hasta pronto!"
+    assert result.should_end
     assert provider.requests == []
 
 

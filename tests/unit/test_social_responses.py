@@ -1,6 +1,9 @@
 import pytest
 
-from dappydogs_chatbot_api.application.social import respond_to_social_message
+from dappydogs_chatbot_api.application.social import (
+    respond_to_social_message,
+    should_end_conversation,
+)
 
 
 @pytest.mark.parametrize(
@@ -10,6 +13,7 @@ from dappydogs_chatbot_api.application.social import respond_to_social_message
         ("  HASTA LUEGO... ", "¡Hasta pronto!"),
         ("muchas gracias", "¡De nada!"),
         ("hola", "¡Hola! ¿En qué puedo ayudarte?"),
+        ("¿Qué tal estás?", "¡Muy bien, gracias! ¿En qué puedo ayudarte?"),
         ("bye!", "See you soon!"),
     ],
 )
@@ -27,3 +31,9 @@ def test_social_messages_receive_deterministic_responses(message: str, expected:
 )
 def test_messages_with_product_questions_are_not_intercepted(message: str) -> None:
     assert respond_to_social_message(message) is None
+    assert not should_end_conversation(message)
+
+
+@pytest.mark.parametrize("message", ["adiós!", "hasta luego", "bye", "see you"])
+def test_farewells_end_the_conversation(message: str) -> None:
+    assert should_end_conversation(message)
