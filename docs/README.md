@@ -16,12 +16,13 @@ La documentación se organiza por responsabilidad. Cada documento distingue las 
 
 - [Catálogo general de consultas conversacionales](capacidades/CATALOGO-DE-CONSULTAS.md): intenciones disponibles y planificadas.
 - [Capacidad conversacional de perfil](capacidades/CAPACIDAD-DE-PERFIL.md): consultas de mascotas y perfil con respuestas fundamentadas.
+- [Capacidad de actividad y estadísticas de paseos](capacidades/CAPACIDAD-DE-ACTIVIDAD.md): cálculos disponibles y catálogo conversacional planificado.
 
 ## Datos
 
 - [Base de datos de Firestore](datos/FIRESTORE-DATABASE.md): inventario, calidad, alcance y decisiones de compatibilidad.
 - [Acceso al perfil de usuario](datos/USER-PROFILE.md): contrato canónico y normalización de `Users`.
-- [Acceso a actividad y paseos](datos/ACTIVIDAD-Y-PASEOS.md): contrato canónico, paginación y normalización de `Routes`.
+- [Acceso a actividad y paseos](datos/ACTIVIDAD-Y-PASEOS.md): contrato canónico, paginación, normalización de `Routes` y estadísticas deterministas.
 
 ## Infraestructura
 
