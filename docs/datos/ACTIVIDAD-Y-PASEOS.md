@@ -101,6 +101,8 @@ Las pruebas verifican:
 
 Se ha ejecutado una consulta controlada de solo lectura contra la base `(default)` del proyecto configurado, limitada a un documento y sin imprimir identificadores ni valores de origen. La consulta utilizó el repositorio de producto, el índice habilitado y las credenciales ADC del entorno. El resultado produjo un registro canónico sin eventos de incompatibilidad, con fecha UTC, duración entera, distancia decimal y cursor de continuación.
 
-## Dependencias pendientes
+## Integración conversacional
 
-La capacidad conversacional de actividad todavía requiere sus herramientas cerradas y su presentación fundamentada. El uso permanente de Firestore en el ejecutable requiere completar la composición de Firebase durante el arranque; las pruebas ordinarias continúan utilizando dobles deterministas.
+El registro cerrado incorpora `get_activity_summary` para la semana o el mes actuales o inmediatamente anteriores, `compare_activity` para comparar cada periodo actual con el anterior y `get_walk_record` para consultar el último paseo o los máximos y mínimos por duración o distancia. Esta última capacidad utiliza todo el historial válido cuando no se especifica periodo y excluye las distancias cero de las consultas individuales. Las tools exigen seleccionar únicamente los detalles solicitados. Ninguna admite `uid`, fechas arbitrarias, coordenadas ni límites proporcionados por el modelo.
+
+El ejecutable compone el repositorio de paseos cuando `DAPPYDOGS_FIRESTORE_PROJECT_ID` está configurado y utiliza `DAPPYDOGS_ACTIVITY_TIMEZONE` para construir los periodos civiles. Las respuestas se generan a partir del resultado determinista y no se delega al modelo el cálculo ni la reformulación de las cifras. Las pruebas ordinarias continúan utilizando dobles deterministas y no acceden a Firebase real.

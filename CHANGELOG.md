@@ -6,6 +6,15 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Sin publicar]
 
+### Seguridad
+
+- Se amplía la detección determinista de solicitudes veterinarias sobre medicamentos y se impide que el proveedor responda consultas generales fuera del catálogo de capacidades.
+- Se protegen seguimientos breves que mencionan medicamentos y se finaliza la sesión interactiva después de una despedida completa.
+
+### Configuración
+
+- Se habilita la lectura de actividad desde la base de datos Firestore de Dappy Dogs en la configuración local.
+
 ### Añadido
 
 - Fundaciones ejecutables del servicio Python con configuración tipada, endpoints de salud, pruebas automatizadas, formato, lint y comprobaciones estáticas de tipos.
@@ -13,19 +22,22 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Integración continua mediante GitHub Actions para comprobar formato, lint, tipos estáticos y pruebas en cada `push` y `pull request`.
 - Contrato HTTP versionado con correlación generada por el servidor, logs estructurados y saneados, estructuras de error estables, límites de tamaño del cuerpo y timeouts de petición.
 - Modelo canónico y fuentes de solo lectura para perfiles de `Users`, con aislamiento por identidad autenticada, normalización defensiva y fixtures anonimizados.
-- Orquestador conversacional neutral al proveedor, contexto temporal acotado, registro cerrado y validado de tools y adaptador configurable, implementado inicialmente con Ollama.
-- Capacidades `get_registered_pets` y `get_dog_profile` aisladas por principal autenticado, directorio `0..N` con recuento y nombres disponibles, selección de mascota por nombre, proyección mínima de atributos, conservación de códigos numéricos y ejecutor conversacional sobre las fuentes configuradas, compatible con la serialización de argumentos de Ollama.
+- Orquestador conversacional neutral al proveedor, contexto temporal acotado y registro cerrado y validado de tools.
+- Adaptador de OpenAI sobre la API Responses con function calling correlacionado, uso tipado, almacenamiento de respuestas desactivado y errores saneados, sin acoplar el núcleo conversacional.
+- Capacidades `get_registered_pets` y `get_dog_profile` aisladas por principal autenticado, directorio `0..N` con recuento y nombres disponibles, selección de mascota por nombre, proyección mínima de atributos, conservación de códigos numéricos y ejecutor conversacional sobre las fuentes configuradas.
 - Respuestas sociales deterministas para saludos, agradecimientos y despedidas completas, sin consultar el modelo ni la fuente de perfiles.
 - Catálogo general de consultas conversacionales con intenciones disponibles, variaciones representativas y capacidades planificadas.
 - Política veterinaria determinista antes y después del modelo, respuesta segura fija, cuota diaria configurable por usuario autenticado y eventos sanitizados de seguridad y consumo.
-- Compatibilidad aislada en el adaptador temporal de Ollama para las variantes de tool calling observadas durante las pruebas locales.
 - Modelo canónico y repositorio paginado de solo lectura para paseos de `Routes`, con aislamiento por usuario y periodo, proyección mínima sin coordenadas, normalización UTC, límites defensivos y eventos de compatibilidad saneados.
 - Módulo independiente de estadísticas de actividad con periodos semanales y mensuales en zona horaria explícita, totales, promedios, comparaciones básicas, semántica de periodos vacíos y recorrido paginado acotado.
+- Tools cerradas de resumen y comparación de actividad, con selección mínima de métricas, periodos permitidos, respuestas deterministas y composición opcional de Firestore mediante ADC.
+- Tool cerrada para consultar el último paseo y los máximos o mínimos por duración o distancia, con historial paginado, periodos autorizados, exclusión de distancias cero y proyección mínima de detalles.
 - Documentación de la identidad de servicio, el uso de Application Default Credentials y la frontera de acceso de solo lectura a Firebase.
 
 ### Cambiado
 
 - Reorganización de la documentación técnica por arquitectura, seguridad, capacidades, datos e infraestructura, con el análisis verificado de Firestore consolidado y sin dependencias de exportaciones privadas.
+- Presentación determinista en tablas Markdown para perfiles con varios atributos y comparaciones de actividad, con unidades legibles y payloads canónicos sin pérdida de precisión.
 
 ## [0.1.0] - 2026-10-27
 

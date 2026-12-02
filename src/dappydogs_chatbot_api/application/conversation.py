@@ -5,7 +5,10 @@ from datetime import UTC, datetime, timedelta
 from threading import RLock
 from typing import Protocol
 
-from dappydogs_chatbot_api.application.safety import VeterinarySafetyPolicy
+from dappydogs_chatbot_api.application.safety import (
+    OUT_OF_SCOPE_RESPONSE,
+    VeterinarySafetyPolicy,
+)
 from dappydogs_chatbot_api.application.tools import (
     ToolExecutionError,
     ToolRegistry,
@@ -61,6 +64,7 @@ class ConversationTurn:
 @dataclass(frozen=True, slots=True)
 class ConversationResult:
     content: str
+    should_end: bool = False
 
 
 @dataclass(slots=True)
@@ -136,6 +140,7 @@ class ConversationOrchestrator:
         *,
         system_instruction: str,
         direct_responder: Callable[[str], str | None] | None = None,
+        conversation_ender: Callable[[str], bool] | None = None,
         safety_policy: VeterinarySafetyPolicy | None = None,
         usage_limiter: UsageLimiter | None = None,
         event_recorder: ConversationEventRecorder | None = None,
@@ -143,6 +148,8 @@ class ConversationOrchestrator:
         max_tool_calls_per_round: int = 4,
         max_user_message_chars: int = 8_000,
         max_model_response_chars: int = 16_000,
+        allow_direct_model_responses: bool = True,
+        out_of_scope_response: str = OUT_OF_SCOPE_RESPONSE,
     ) -> None:
         if not system_instruction.strip():
             raise ValueError("system_instruction cannot be empty")
@@ -154,11 +161,14 @@ class ConversationOrchestrator:
             raise ValueError("max_user_message_chars must be positive")
         if max_model_response_chars < 1:
             raise ValueError("max_model_response_chars must be positive")
+        if not out_of_scope_response.strip():
+            raise ValueError("out_of_scope_response cannot be empty")
         self._provider = provider
         self._registry = registry
         self._store = store
         self._system_instruction = system_instruction
         self._direct_responder = direct_responder
+        self._conversation_ender = conversation_ender or (lambda message: False)
         self._safety_policy = safety_policy or VeterinarySafetyPolicy()
         self._usage_limiter = usage_limiter or UnlimitedUsageLimiter()
         self._event_recorder = event_recorder or (lambda event: None)
@@ -166,6 +176,8 @@ class ConversationOrchestrator:
         self._max_tool_calls_per_round = max_tool_calls_per_round
         self._max_user_message_chars = max_user_message_chars
         self._max_model_response_chars = max_model_response_chars
+        self._allow_direct_model_responses = allow_direct_model_responses
+        self._out_of_scope_response = out_of_scope_response
 
     def execute(
         self,
@@ -187,7 +199,10 @@ class ConversationOrchestrator:
             if direct_response is not None:
                 history.append(ConversationMessage(MessageRole.ASSISTANT, direct_response))
                 self._store.save(principal, turn.conversation_id, history)
-                return ConversationResult(direct_response)
+                return ConversationResult(
+                    direct_response,
+                    should_end=self._conversation_ender(turn.user_message),
+                )
         if not self._usage_limiter.try_consume(principal):
             self._event_recorder(ConversationEvent.QUOTA_REJECTED)
             raise ConversationQuotaExceededError
@@ -225,6 +240,12 @@ class ConversationOrchestrator:
             if not response.tool_calls:
                 if response.content is None:
                     raise ConversationProviderUnavailableError
+                if not self._allow_direct_model_responses and tool_rounds == 0:
+                    history.append(
+                        ConversationMessage(MessageRole.ASSISTANT, self._out_of_scope_response)
+                    )
+                    self._store.save(principal, turn.conversation_id, history)
+                    return ConversationResult(self._out_of_scope_response)
                 assistant_message = ConversationMessage(MessageRole.ASSISTANT, response.content)
                 history.append(assistant_message)
                 self._store.save(principal, turn.conversation_id, history)

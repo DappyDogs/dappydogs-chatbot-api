@@ -1,5 +1,8 @@
 from collections.abc import Mapping, Sequence
+from enum import StrEnum
 from typing import Any
+
+from pydantic import Field
 
 from dappydogs_chatbot_api.application.pets import (
     GetRegisteredPets,
@@ -15,8 +18,23 @@ from dappydogs_chatbot_api.application.tools import (
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 
 
+class RegisteredPetsOutput(StrEnum):
+    SUMMARY = "summary"
+    EXISTS = "exists"
+    COUNT = "count"
+    COUNT_ONLY = "count_only"
+    NAMES = "names"
+
+
 class RegisteredPetsToolArguments(ToolArguments):
-    pass
+    output: RegisteredPetsOutput = Field(
+        default=RegisteredPetsOutput.SUMMARY,
+        description=(
+            "Requested response shape. Use count_only only when the user explicitly asks "
+            "for just the number, count for a natural count sentence, names for pet names, "
+            "exists for existence, and summary only when count and names are both useful."
+        ),
+    )
 
 
 class RegisteredPetsToolHandler:
@@ -28,12 +46,14 @@ class RegisteredPetsToolHandler:
         principal: AuthenticatedPrincipal,
         arguments: RegisteredPetsToolArguments,
     ) -> ToolResult:
-        del arguments
         try:
             payload = self._capability.execute(principal)
         except RegisteredPetsUnavailableError as error:
             raise ToolExecutionError from error
-        return ToolResult(payload=payload, final_response=_render_registered_pets(payload))
+        return ToolResult(
+            payload=payload,
+            final_response=_render_registered_pets(payload, arguments.output),
+        )
 
 
 def build_registered_pets_tool(
@@ -44,14 +64,17 @@ def build_registered_pets_tool(
         description=(
             "Return the number of pets registered for the authenticated user and the "
             "names that are available. Use it for existence, count, listing, and pet "
-            "selection questions."
+            "selection questions. Select the output shape that matches the user's request."
         ),
         arguments_type=RegisteredPetsToolArguments,
         handler=RegisteredPetsToolHandler(capability),
     )
 
 
-def _render_registered_pets(payload: Mapping[str, Any]) -> str:
+def _render_registered_pets(
+    payload: Mapping[str, Any],
+    output: RegisteredPetsOutput,
+) -> str:
     count = payload.get("count")
     raw_pets = payload.get("pets")
     if not isinstance(count, int) or isinstance(count, bool) or count < 0:
@@ -61,6 +84,26 @@ def _render_registered_pets(payload: Mapping[str, Any]) -> str:
     if len(raw_pets) > count:
         raise ToolExecutionError
     names = _available_names(raw_pets)
+    if output is RegisteredPetsOutput.COUNT_ONLY:
+        return str(count)
+    if output is RegisteredPetsOutput.EXISTS:
+        return (
+            "No tienes ninguna mascota registrada."
+            if count == 0
+            else "Sí, tienes al menos una mascota registrada."
+        )
+    if output is RegisteredPetsOutput.COUNT:
+        if count == 0:
+            return "No tienes ninguna mascota registrada."
+        if count == 1:
+            return "Tienes una mascota registrada."
+        return f"Tienes {count} mascotas registradas."
+    if output is RegisteredPetsOutput.NAMES:
+        if not names:
+            return "No hay nombres de mascotas disponibles."
+        if len(names) == 1:
+            return f"Tu mascota se llama {names[0]}."
+        return f"Tus mascotas se llaman {_join_names(names)}."
     if count == 0:
         return "No tienes ninguna mascota registrada."
     if count == 1:

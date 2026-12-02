@@ -13,7 +13,10 @@ from dappydogs_chatbot_api.application.conversation import (
     ConversationTurn,
     InMemoryConversationStore,
 )
-from dappydogs_chatbot_api.application.safety import VETERINARY_SAFETY_RESPONSE
+from dappydogs_chatbot_api.application.safety import (
+    OUT_OF_SCOPE_RESPONSE,
+    VETERINARY_SAFETY_RESPONSE,
+)
 from dappydogs_chatbot_api.application.tools import (
     RegisteredTool,
     ToolArguments,
@@ -360,6 +363,23 @@ def test_orchestrator_filters_unsafe_provider_response() -> None:
         ConversationEvent.QUOTA_CONSUMED,
         ConversationEvent.SAFETY_OUTPUT_REFUSED,
     ]
+
+
+def test_orchestrator_replaces_direct_model_answer_when_disabled() -> None:
+    provider = FakeProvider((ModelResponse(content="2 + 2 = 4"),))
+    orchestrator = ConversationOrchestrator(
+        provider,
+        registry(),
+        InMemoryConversationStore(),
+        system_instruction="Use only registered tools.",
+        allow_direct_model_responses=False,
+    )
+
+    result = orchestrator.execute(
+        principal(), ConversationTurn("conversation-1", "¿Cuánto es 2+2?")
+    )
+
+    assert result.content == OUT_OF_SCOPE_RESPONSE
 
 
 def test_orchestrator_rejects_exhausted_quota_before_provider() -> None:

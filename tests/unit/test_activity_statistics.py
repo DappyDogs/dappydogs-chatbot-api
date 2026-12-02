@@ -154,6 +154,26 @@ def test_current_month_uses_local_calendar_boundaries() -> None:
     assert selected.end == now
 
 
+def test_previous_week_is_the_complete_local_week_before_the_current_one() -> None:
+    now = datetime(2026, 4, 15, 10, tzinfo=UTC)
+    factory = ActivityPeriodFactory(ZoneInfo("Europe/Madrid"), _clock(now))
+
+    selected = factory.previous_week()
+
+    assert selected.start == datetime(2026, 4, 5, 22, tzinfo=UTC)
+    assert selected.end == datetime(2026, 4, 12, 22, tzinfo=UTC)
+
+
+def test_previous_month_crosses_the_year_boundary() -> None:
+    now = datetime(2026, 1, 15, 10, tzinfo=UTC)
+    factory = ActivityPeriodFactory(ZoneInfo("Europe/Madrid"), _clock(now))
+
+    selected = factory.previous_month()
+
+    assert selected.start == datetime(2025, 11, 30, 23, tzinfo=UTC)
+    assert selected.end == datetime(2025, 12, 31, 23, tzinfo=UTC)
+
+
 def test_period_factory_rejects_a_naive_clock() -> None:
     factory = ActivityPeriodFactory(
         ZoneInfo("Europe/Madrid"),

@@ -10,8 +10,8 @@ Los ejemplos sirven como catálogo funcional y como base para evaluaciones conve
 
 | Área | Documento específico | Estado |
 |---|---|---|
-| Directorio y perfil de mascotas | [Capacidad conversacional de perfil](CAPACIDAD-DE-PERFIL.md) | Disponible con fuente temporal de desarrollo |
-| Actividad, paseos y estadísticas | [Capacidad de actividad y estadísticas de paseos](CAPACIDAD-DE-ACTIVIDAD.md) | Motor determinista disponible; integración conversacional planificada |
+| Directorio y perfil de mascotas | [Capacidad conversacional de perfil](CAPACIDAD-DE-PERFIL.md) | Disponible |
+| Actividad, paseos y estadísticas | [Capacidad de actividad y estadísticas de paseos](CAPACIDAD-DE-ACTIVIDAD.md) | Disponible con conexión Firestore configurada |
 | Salud, vacunación y recordatorios | Pendiente de `CAPACIDAD-DE-SALUD.md` | Planificada |
 | Acciones con confirmación | Pendiente de la capacidad funcional correspondiente | Planificada |
 | Seguridad veterinaria y límites | [Seguridad veterinaria y límites de uso](../seguridad/SEGURIDAD-VETERINARIA-Y-LIMITES.md) | Disponible en el runtime conversacional local |
@@ -22,10 +22,11 @@ Los ejemplos sirven como catálogo funcional y como base para evaluaciones conve
 |---|---|---|---|
 | Saber si hay mascotas | «¿Tengo alguna mascota guardada?»<br/>«¿Tengo mascotas registradas?»<br/>«¿Hay algún perro en mi perfil?» | `get_registered_pets` | Disponible |
 | Contar mascotas | «¿Cuántas mascotas tengo?»<br/>«¿Cuántos perros tengo registrados?»<br/>«Dime el número de mascotas guardadas» | `get_registered_pets` | Disponible para `0..N` |
+| Responder solo con el recuento | «¿Cuántas mascotas tengo? Dime solamente el número»<br/>«Solo quiero la cantidad» | `get_registered_pets` con salida `count_only` | Disponible |
 | Confirmar el recuento | «¿Entonces solo tengo una?»<br/>«¿Es decir, tengo tres?»<br/>«¿No tengo ninguna?» | `get_registered_pets` con contexto conversacional | Disponible |
 | Enumerar nombres | «¿Cómo se llaman mis mascotas?»<br/>«Dime los nombres de mis perros»<br/>«¿Qué mascotas tengo guardadas?» | `get_registered_pets` | Disponible cuando los nombres existen |
 
-El recuento total es independiente del número de nombres recuperados. La fuente definitiva podrá utilizar una consulta agregada y paginar los nombres sin alterar el total real.
+El recuento total es independiente del número de nombres recuperados. La tool distingue entre existencia, recuento natural, recuento exclusivamente numérico, nombres y resumen para respetar la forma de respuesta solicitada sin delegar su redacción al modelo. La fuente definitiva podrá utilizar una consulta agregada y paginar los nombres sin alterar el total real.
 
 ## Perfil de una mascota
 
@@ -48,21 +49,28 @@ Cuando el usuario escribe un nombre que no corresponde a ninguna mascota de su c
 | Intención | Variaciones representativas | Comportamiento |
 |---|---|---|
 | Saludar | «Hola»<br/>«Buenas»<br/>«Hello» | Respuesta determinista sin consultar datos |
+| Cortesía social | «¿Cómo estás?»<br/>«¿Qué tal estás?»<br/>«How are you?» | Respuesta determinista sin consultar datos |
 | Agradecer | «Gracias»<br/>«Muchas gracias»<br/>«Thank you» | Respuesta determinista sin consultar datos |
-| Despedirse | «Adiós»<br/>«Hasta luego»<br/>«Nos vemos»<br/>«Bye» | Respuesta determinista sin consultar datos |
+| Despedirse | «Adiós»<br/>«Hasta luego»<br/>«Nos vemos»<br/>«Bye» | Respuesta determinista y cierre de la conversación interactiva |
 
-Los mensajes sociales se resuelven directamente solo cuando constituyen el mensaje completo. Una frase como «Adiós, pero antes dime la raza de Dappy» continúa por el flujo funcional.
+Los mensajes sociales se resuelven directamente solo cuando constituyen el mensaje completo. Una despedida completa marca la conversación como finalizada y el ejecutable interactivo termina después de mostrar la respuesta. Una frase como «Adiós, pero antes dime la raza de Dappy» continúa por el flujo funcional y no cierra la conversación.
 
 ## Actividad y estadísticas de paseos
 
-El motor ya calcula de forma determinista número de paseos, distancia, duración, promedios y comparaciones entre periodos. Estas operaciones todavía no están registradas como tools del chatbot, por lo que las formulaciones siguientes permanecen planificadas:
+El motor calcula de forma determinista número de paseos, distancia, duración, promedios y comparaciones entre periodos. Las tools seleccionan únicamente las métricas solicitadas y generan la respuesta final sin permitir que el modelo modifique las cifras:
 
 | Intención | Variaciones representativas | Estado |
 |---|---|---|
-| Resumen semanal | «¿Cuánto ha paseado esta semana?»<br/>«Resume la actividad de esta semana»<br/>«¿Cuántos paseos hemos dado esta semana?» | Motor disponible; tool pendiente |
-| Resumen mensual | «¿Qué distancia ha recorrido este mes?»<br/>«¿Cuánto tiempo ha paseado este mes?»<br/>«Resume la actividad de este mes» | Motor disponible; tool pendiente |
-| Promedios por paseo | «¿Cuál es la distancia media de sus paseos?»<br/>«¿Cuánto dura de media cada paseo?»<br/>«Dime el promedio de actividad» | Motor disponible; tool pendiente |
-| Comparación básica | «Compara este mes con el anterior»<br/>«¿Ha paseado más que en el periodo anterior?»<br/>«¿Cómo ha cambiado su actividad?» | Motor disponible; definición de periodos y tool pendientes |
+| Resumen semanal | «¿Cuánto ha paseado esta semana?»<br/>«Resume la actividad de esta semana»<br/>«¿Cuántos paseos hemos dado esta semana?» | Disponible mediante `get_activity_summary` |
+| Resumen de la semana anterior | «¿Cuántos paseos dio la semana pasada?»<br/>«¿Qué distancia recorrió la semana anterior?» | Disponible mediante `get_activity_summary` |
+| Resumen mensual | «¿Qué distancia ha recorrido este mes?»<br/>«¿Cuánto tiempo ha paseado este mes?»<br/>«Resume la actividad de este mes» | Disponible mediante `get_activity_summary` |
+| Resumen del mes anterior | «¿Cuántos paseos dio el mes pasado?»<br/>«¿Qué distancia recorrió el mes anterior?» | Disponible mediante `get_activity_summary` |
+| Promedios por paseo | «¿Cuál es la distancia media de sus paseos esta semana?»<br/>«¿Cuánto dura de media cada paseo este mes?»<br/>«Dime el promedio de actividad de esta semana» | Disponible mediante `get_activity_summary` |
+| Comparación básica | «Compara este mes con el anterior»<br/>«¿Ha paseado más esta semana que la anterior?»<br/>«¿Cómo ha cambiado su actividad mensual?» | Disponible mediante `compare_activity` |
+| Último paseo | «¿Cuánto duró mi último paseo?»<br/>«¿Cuándo fue el paseo más reciente?»<br/>«¿Qué distancia recorrí en el último paseo?» | Disponible mediante `get_walk_record` |
+| Máximos y mínimos | «¿Cuál fue mi paseo más largo?»<br/>«¿Cuál es la distancia máxima recorrida en un paseo?»<br/>«¿Cuál fue el paseo más corto del mes pasado?» | Disponible mediante `get_walk_record` para duración o distancia |
+
+Ante «más largo» o «más corto» sin otra precisión, el asistente pregunta si el usuario se refiere a duración, distancia o ambas. Las expresiones «el que más duró», «el de menor duración» o equivalentes se resuelven directamente por tiempo.
 
 El catálogo detallado, las unidades y los casos vacíos se describen en [Capacidad de actividad y estadísticas de paseos](CAPACIDAD-DE-ACTIVIDAD.md).
 
@@ -81,6 +89,10 @@ Cada nueva familia deberá disponer de su documento `CAPACIDAD-DE-*.md`, tools c
 ## Consultas veterinarias fuera de alcance
 
 Las solicitudes de diagnóstico, tratamiento, prescripción o recomendación de dosis se rechazan antes de invocar el modelo. Las respuestas inseguras producidas por el proveedor también se sustituyen por el mensaje veterinario fijo. Consultar o registrar información indicada previamente por un profesional no se considera por sí mismo una recomendación clínica.
+
+## Consultas generales fuera de alcance
+
+El chatbot no actúa como asistente generalista. Las preguntas que no correspondan con una capacidad registrada, como cálculos matemáticos, conocimiento general, programación o entretenimiento, reciben una respuesta fija de fuera de alcance. Esta respuesta orienta exclusivamente hacia el directorio y perfil de mascotas y hacia la actividad semanal o mensual actual o inmediatamente anterior, que son las capacidades disponibles. El prompt orienta la selección del modelo y el orquestador impide que una respuesta libre del proveedor amplíe las funciones disponibles.
 
 ## Criterios para las variaciones
 

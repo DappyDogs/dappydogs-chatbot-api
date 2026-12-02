@@ -9,6 +9,8 @@ _SPANISH_RESPONSES = {
     "muchas gracias": "¡De nada!",
     "hola": "¡Hola! ¿En qué puedo ayudarte?",
     "buenas": "¡Hola! ¿En qué puedo ayudarte?",
+    "como estas": "¡Muy bien, gracias! ¿En qué puedo ayudarte?",
+    "que tal estas": "¡Muy bien, gracias! ¿En qué puedo ayudarte?",
 }
 
 _ENGLISH_RESPONSES = {
@@ -19,12 +21,19 @@ _ENGLISH_RESPONSES = {
     "thank you": "You're welcome!",
     "hello": "Hello! How can I help?",
     "hi": "Hello! How can I help?",
+    "how are you": "I'm doing well, thank you! How can I help?",
 }
+
+_FAREWELLS = frozenset({"adios", "hasta luego", "nos vemos", "goodbye", "bye", "see you"})
 
 
 def respond_to_social_message(message: str) -> str | None:
     normalized = _normalize(message)
     return _SPANISH_RESPONSES.get(normalized) or _ENGLISH_RESPONSES.get(normalized)
+
+
+def should_end_conversation(message: str) -> bool:
+    return _normalize(message) in _FAREWELLS
 
 
 def _normalize(message: str) -> str:

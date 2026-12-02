@@ -2,6 +2,7 @@ import pytest
 
 from dappydogs_chatbot_api.application.pets import GetRegisteredPets
 from dappydogs_chatbot_api.application.pets_tool import (
+    RegisteredPetsOutput,
     RegisteredPetsToolArguments,
     RegisteredPetsToolHandler,
 )
@@ -86,6 +87,39 @@ def test_registered_pets_keeps_total_count_independent_from_returned_names() -> 
     result = handler(principal(), RegisteredPetsToolArguments())
 
     assert result.final_response == ("Tienes 12 mascotas registradas. Nombres disponibles: Dappy.")
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        (RegisteredPetsOutput.COUNT_ONLY, "3"),
+        (RegisteredPetsOutput.COUNT, "Tienes 3 mascotas registradas."),
+        (RegisteredPetsOutput.EXISTS, "Sí, tienes al menos una mascota registrada."),
+        (RegisteredPetsOutput.NAMES, "Tus mascotas se llaman Dappy y Nala."),
+    ],
+)
+def test_registered_pets_tool_honours_requested_output_shape(
+    output: RegisteredPetsOutput,
+    expected: str,
+) -> None:
+    handler = RegisteredPetsToolHandler(
+        GetRegisteredPets(
+            PetsRepository(
+                RegisteredPetsDirectory(
+                    total_count=3,
+                    pets=(
+                        RegisteredPet("pet-1", "Dappy"),
+                        RegisteredPet("pet-2", "Nala"),
+                        RegisteredPet("pet-3", None),
+                    ),
+                )
+            )
+        )
+    )
+
+    result = handler(principal(), RegisteredPetsToolArguments(output=output))
+
+    assert result.final_response == expected
 
 
 def test_registered_pets_directory_rejects_duplicate_references() -> None:

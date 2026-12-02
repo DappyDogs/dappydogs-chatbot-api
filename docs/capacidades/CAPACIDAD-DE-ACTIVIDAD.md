@@ -2,7 +2,7 @@
 
 ## Estado
 
-El motor determinista de estadísticas está implementado y probado. La lectura autorizada y paginada de `Routes` también está implementada mediante un puerto independiente. La exposición de estos cálculos como herramientas del chatbot y su presentación conversacional permanecen pendientes; por tanto, las preguntas de este documento todavía no están disponibles en el ejecutable del chat.
+El motor determinista, la lectura autorizada y paginada de `Routes` y las tools conversacionales de actividad están implementados y probados. El ejecutable registra estas capacidades cuando se configura explícitamente la conexión de solo lectura a Firestore.
 
 ## Separación de responsabilidades
 
@@ -10,7 +10,7 @@ La capacidad se divide en tres fronteras:
 
 1. El repositorio autorizado obtiene exclusivamente los paseos del principal autenticado y del periodo solicitado.
 2. El motor de estadísticas recibe `WalkRecord` canónicos y calcula resultados tipados sin conocer Firebase, el modelo de lenguaje ni el transporte HTTP.
-3. La futura integración conversacional seleccionará una operación permitida y presentará el resultado sin recalcular ni alterar las cifras.
+3. La integración conversacional selecciona una operación permitida y presenta el resultado sin recalcular ni alterar las cifras.
 
 Las estadísticas funcionales de paseos no forman parte de la telemetría del chatbot. La instrumentación de uso, errores y consumo del proveedor pertenece al módulo independiente de analytics.
 
@@ -19,8 +19,8 @@ Las estadísticas funcionales de paseos no forman parte de la telemetría del ch
 No existe una base de datos seleccionada por defecto dentro del motor. `ActivityStatisticsService` recibe una implementación de `RouteRepository` mediante inyección de dependencias:
 
 - Las pruebas ordinarias utilizan repositorios controlados y datos sintéticos.
-- El adaptador `FirestoreRouteRepository` permite consultar la colección real `Routes` cuando el arranque de la aplicación lo componga explícitamente con proyecto, base de datos, credenciales y principal autenticado.
-- El ejecutable actual del chat utiliza una fuente local de perfiles y todavía no compone el repositorio de paseos.
+- El adaptador `FirestoreRouteRepository` consulta la colección real `Routes` cuando el arranque recibe proyecto, base de datos y credenciales ADC.
+- El ejecutable registra las tools de actividad solo cuando `DAPPYDOGS_FIRESTORE_PROJECT_ID` está configurado; en caso contrario no inicializa Firestore.
 
 Ningún cálculo escribe, corrige o completa documentos de Firestore.
 
@@ -40,7 +40,7 @@ Ningún cálculo escribe, corrige o completa documentos de Firestore.
 | Variación porcentual de distancia | Porcentaje | Ausente si la referencia es `0` | Cambio relativo respecto al periodo de referencia. |
 | Variación porcentual de duración | Porcentaje | Ausente si la referencia es `0` | Cambio relativo respecto al periodo de referencia. |
 
-El motor mantiene metros y segundos como unidades canónicas. La conversión a kilómetros, minutos u horas y el redondeo de presentación corresponden a la futura capa conversacional, no al cálculo.
+El motor mantiene metros y segundos como unidades canónicas. La presentación de una comparación utiliza una tabla Markdown y convierte distancias largas a kilómetros y duraciones a horas, minutos y segundos. Esta conversión se limita al renderizado; el payload estructurado conserva las unidades canónicas y toda la precisión del cálculo.
 
 ## Periodos soportados por el motor
 
@@ -51,9 +51,9 @@ El motor mantiene metros y segundos como unidades canónicas. La conversión a k
 
 El reloj es inyectable y la zona horaria utiliza identificadores IANA. Los cambios de mes, año y horario estacional se resuelven antes de convertir los límites a UTC.
 
-## Catálogo conversacional planificado
+## Catálogo conversacional disponible
 
-Las siguientes formulaciones son variaciones representativas de intenciones futuras. No constituyen frases literales ni capacidades disponibles todavía.
+Las siguientes formulaciones son variaciones representativas de las intenciones disponibles. El modelo selecciona una tool tipada; no se realiza coincidencia literal con las frases.
 
 | Intención | Variaciones representativas | Resultado determinista requerido |
 |---|---|---|
@@ -64,7 +64,24 @@ Las siguientes formulaciones son variaciones representativas de intenciones futu
 | Consultar actividad mensual | «¿Cuántos paseos lleva este mes?»<br/>«¿Qué distancia ha recorrido este mes?»<br/>«Resume la actividad de este mes» | Resumen mensual solicitado. |
 | Comparar periodos | «Compara este mes con el anterior»<br/>«¿Ha paseado más este mes que el pasado?»<br/>«¿Cómo ha cambiado la actividad respecto al periodo anterior?» | Diferencias absolutas y porcentuales de los periodos autorizados. |
 
-Las consultas sobre el último paseo, un día concreto, semanas anteriores o meses anteriores necesitan que la futura herramienta defina y valide esos periodos. No se presentan como disponibles únicamente porque el motor acepte intervalos explícitos.
+Las consultas sobre la semana y el mes inmediatamente anteriores están disponibles. Las consultas individuales pueden recorrer el historial completo, pero un día concreto y cualquier intervalo arbitrario permanecen fuera del catálogo porque las tools no aceptan fechas libres.
+
+## Paseos individuales y récords
+
+La tool `get_walk_record` permite consultar el último paseo válido y los máximos o mínimos por duración o distancia. Si el usuario no indica un periodo, la consulta recorre de forma paginada todo el historial válido; también admite la semana o el mes actuales o inmediatamente anteriores.
+
+El usuario puede solicitar únicamente la fecha, la duración, la distancia o una combinación de esos detalles. Los registros con distancia cero se excluyen de estas consultas individuales para no presentar un paseo sin desplazamiento fiable como último paseo o récord. Los datos se seleccionan por código y el modelo no recibe rutas, coordenadas ni documentos completos.
+
+Cuando «paseo más largo» o «paseo más corto» no concreta el criterio, el asistente pregunta si se refiere a duración, distancia o ambas. La respuesta se conserva dentro de la conversación para ejecutar una o las dos consultas solicitadas.
+
+Variaciones representativas:
+
+- «¿Cuánto duró mi último paseo?»
+- «¿Cuándo fue el paseo más reciente?»
+- «¿Cuál ha sido mi paseo de mayor duración?»
+- «¿Qué distancia máxima he recorrido en un paseo?»
+- «¿Cuál fue el paseo más corto del mes pasado?»
+- «¿Cuál ha sido la distancia mínima recorrida en un paseo?»
 
 ## Casos vacíos y comparaciones
 
@@ -72,4 +89,4 @@ Cuando no existen paseos válidos, el resultado distingue una actividad vacía d
 
 ## Verificación
 
-Las pruebas automatizadas cubren totales, promedios, precisión decimal, periodos vacíos, límites incluidos y excluidos, cambios de calendario y horario estacional, comparaciones con referencia cero, paginación completa, cursores repetidos y límites de seguridad.
+Las pruebas automatizadas cubren totales, promedios, precisión decimal, periodos vacíos, límites incluidos y excluidos, cambios de calendario y horario estacional, comparaciones con referencia cero, paginación completa, cursores repetidos, límites de seguridad, contratos cerrados de tools, minimización de métricas, aislamiento por principal y respuestas fundamentadas del orquestador.

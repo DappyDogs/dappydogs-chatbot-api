@@ -66,7 +66,7 @@ flowchart TB
     CORE -->|Eventos minimizados| METRICS
 ```
 
-FastAPI proporciona la frontera HTTP inicial de la aplicación. Los contratos de verificación de Firebase Auth y App Check están implementados. La inicialización en tiempo de ejecución, el despliegue, la autorización funcional y la integración con el proveedor del modelo quedan sujetos a sus correspondientes tareas de implementación y verificación.
+FastAPI proporciona la frontera HTTP inicial de la aplicación. Los contratos de verificación de Firebase Auth y App Check están implementados. El ejecutable conversacional puede componer opcionalmente el acceso de solo lectura a `Routes` mediante ADC y configuración explícita de Firestore. OpenAI con `gpt-6-luna` es la selección técnica actual, sujeta a la validación final del cliente; el despliegue queda pendiente de su correspondiente tarea de implementación y verificación.
 
 ## Documentación
 
@@ -89,9 +89,19 @@ make run
 
 En Windows, los comandos utilizan `.venv/Scripts/python.exe`; en sistemas POSIX utilizan `.venv/bin/python`.
 
+### Configuración del modelo
+
+La configuración local utiliza OpenAI mediante la API Responses. Antes de ejecutar el chat, copia `.env.example` como `.env` si todavía no existe y completa únicamente la credencial local:
+
+```dotenv
+OPENAI_API_KEY=tu_clave_de_proyecto
+```
+
+La clave no debe incluirse en commits, documentación, capturas ni aplicaciones móviles. El modelo se configura mediante `DAPPYDOGS_MODEL_NAME`. OpenAI es el único proveedor ejecutable de esta versión, mientras que el núcleo conversacional conserva contratos neutrales para evitar acoplar las capacidades de producto al formato de su API.
+
 ## Estado
 
-La versión `0.1.0` establece las fundaciones ejecutables del repositorio: paquete modular, configuración tipada, endpoints de salud, fronteras de verificación de Firebase Auth y App Check, una frontera HTTP observable y saneada, acceso defensivo de solo lectura al perfil y los paseos, estadísticas deterministas de actividad, orquestación neutral al proveedor, registro cerrado de tools, capacidad conversacional de perfil, seguridad veterinaria determinista, una cuota local configurable, un adaptador temporal para Ollama y comprobaciones automáticas de calidad. Todavía no se incluyen un endpoint funcional del chatbot, las herramientas conversacionales de actividad, el contador distribuido para despliegue, la integración desplegada con Firebase ni la selección del proveedor definitivo.
+La versión `0.1.0` establece las fundaciones ejecutables del repositorio: paquete modular, configuración tipada, endpoints de salud, fronteras de verificación de Firebase Auth y App Check, una frontera HTTP observable y saneada, acceso defensivo de solo lectura al perfil y los paseos, estadísticas deterministas de actividad, tools conversacionales de perfil y actividad, orquestación neutral al proveedor, integración con OpenAI, seguridad veterinaria determinista, una cuota local configurable y comprobaciones automáticas de calidad. Todavía no se incluyen un endpoint funcional del chatbot, el contador distribuido para despliegue ni la integración desplegada con Firebase.
 
 ---
 
