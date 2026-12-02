@@ -20,6 +20,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Política veterinaria determinista antes y después del modelo, respuesta segura fija, cuota diaria configurable por usuario autenticado y eventos sanitizados de seguridad y consumo.
 - Compatibilidad aislada en el adaptador temporal de Ollama para las variantes de tool calling observadas durante las pruebas locales.
 - Modelo canónico y repositorio paginado de solo lectura para paseos de `Routes`, con aislamiento por usuario y periodo, proyección mínima sin coordenadas, normalización UTC, límites defensivos y eventos de compatibilidad saneados.
+- Módulo independiente de estadísticas de actividad con periodos semanales y mensuales en zona horaria explícita, totales, promedios, comparaciones básicas, semántica de periodos vacíos y recorrido paginado acotado.
 - Documentación de la identidad de servicio, el uso de Application Default Credentials y la frontera de acceso de solo lectura a Firebase.
 
 ### Cambiado

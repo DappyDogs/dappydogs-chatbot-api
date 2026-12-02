@@ -63,6 +63,20 @@ Cada página consulta como máximo el tamaño solicitado más un documento para 
 
 La consulta necesita un índice de colección compatible con igualdad por `userId` y orden ascendente por `time`; Firestore añade el identificador documental como desempate estable. La consola del proyecto compartido confirma que el índice manual de `Routes` con `userId`, `time` y `__name__` ascendentes está habilitado. Esta implementación utiliza esa forma de consulta, pero no crea índices ni modifica configuración remota.
 
+## Estadísticas deterministas de actividad
+
+El cálculo de actividad constituye un módulo funcional independiente del acceso a Firestore, de la conversación y del proveedor del modelo. Recibe exclusivamente registros canónicos de paseo y produce resultados tipados; no conoce documentos de `Routes`, SDK de Firebase, prompts ni formatos de presentación.
+
+El resumen de un periodo contiene el número de paseos, la distancia total en metros, la duración total en segundos y los promedios correspondientes. Los periodos son intervalos semiabiertos: incluyen el instante inicial y excluyen el final. Un periodo sin paseos devuelve totales a cero y promedios ausentes, por lo que nunca se utiliza un divisor cero ni se confunde ausencia de actividad con un fallo.
+
+Los periodos de semana y mes se construyen mediante un reloj inyectable y una zona horaria IANA explícita. La semana comienza el lunes local. Los límites se convierten después a UTC para consultar y calcular, preservando correctamente cambios de año, mes y horario estacional. La dependencia `tzdata` proporciona la misma base horaria en sistemas que no la incluyen, como Windows.
+
+Las comparaciones básicas se calculan entre dos resúmenes ya autorizados. Exponen diferencias absolutas y porcentajes para número de paseos, distancia y duración. Cuando el valor de referencia es cero, el porcentaje permanece ausente porque no existe una variación porcentual matemáticamente definida. El formateo localizado de unidades y porcentajes queda fuera del cálculo.
+
+El servicio de aplicación recorre todas las páginas del repositorio autorizado utilizando siempre el mismo principal y periodo. Detecta cursores repetidos y aplica un límite de seguridad al número de páginas. No acumula documentos de Firestore ni tipos del proveedor; agrega los `WalkRecord` normalizados en una sola pasada.
+
+Esta responsabilidad no se mezcla con la analítica operativa del chatbot. Las estadísticas de actividad responden preguntas funcionales del usuario sobre sus paseos. La telemetría y los agregados de uso del servicio pertenecen a un módulo independiente de analytics, aunque ambos permanezcan dentro del mismo repositorio y proceso.
+
 ## Evidencia automatizada
 
 Las pruebas verifican:
@@ -77,6 +91,11 @@ Las pruebas verifican:
 - Compatibilidad con variantes que incluyen o no el campo `id`.
 - Exclusión de duplicados y documentos malformados mediante eventos saneados.
 - Saneamiento de fallos del proveedor.
+- Totales y promedios deterministas con precisión decimal estable.
+- Periodos vacíos y semántica de divisor cero.
+- Límites semiabiertos, semanas locales, cambios de mes, año y horario estacional.
+- Comparaciones absolutas y porcentuales, incluido el caso de referencia cero.
+- Recorrido paginado con detección de cursores repetidos y límite de seguridad.
 
 ## Verificación con Firestore
 
@@ -84,4 +103,4 @@ Se ha ejecutado una consulta controlada de solo lectura contra la base `(default
 
 ## Dependencias pendientes
 
-La capacidad conversacional y las estadísticas de actividad todavía requieren sus propios casos de uso y herramientas cerradas. El uso permanente de Firestore en el ejecutable requiere completar la composición de Firebase durante el arranque; las pruebas ordinarias continúan utilizando dobles deterministas.
+La capacidad conversacional de actividad todavía requiere sus herramientas cerradas y su presentación fundamentada. El uso permanente de Firestore en el ejecutable requiere completar la composición de Firebase durante el arranque; las pruebas ordinarias continúan utilizando dobles deterministas.

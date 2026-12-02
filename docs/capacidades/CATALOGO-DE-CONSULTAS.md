@@ -11,7 +11,7 @@ Los ejemplos sirven como catálogo funcional y como base para evaluaciones conve
 | Área | Documento específico | Estado |
 |---|---|---|
 | Directorio y perfil de mascotas | [Capacidad conversacional de perfil](CAPACIDAD-DE-PERFIL.md) | Disponible con fuente temporal de desarrollo |
-| Actividad, paseos y estadísticas | Pendiente de `CAPACIDAD-DE-ACTIVIDAD.md` | Planificada |
+| Actividad, paseos y estadísticas | [Capacidad de actividad y estadísticas de paseos](CAPACIDAD-DE-ACTIVIDAD.md) | Motor determinista disponible; integración conversacional planificada |
 | Salud, vacunación y recordatorios | Pendiente de `CAPACIDAD-DE-SALUD.md` | Planificada |
 | Acciones con confirmación | Pendiente de la capacidad funcional correspondiente | Planificada |
 | Seguridad veterinaria y límites | [Seguridad veterinaria y límites de uso](../seguridad/SEGURIDAD-VETERINARIA-Y-LIMITES.md) | Disponible en el runtime conversacional local |
@@ -53,14 +53,25 @@ Cuando el usuario escribe un nombre que no corresponde a ninguna mascota de su c
 
 Los mensajes sociales se resuelven directamente solo cuando constituyen el mensaje completo. Una frase como «Adiós, pero antes dime la raza de Dappy» continúa por el flujo funcional.
 
+## Actividad y estadísticas de paseos
+
+El motor ya calcula de forma determinista número de paseos, distancia, duración, promedios y comparaciones entre periodos. Estas operaciones todavía no están registradas como tools del chatbot, por lo que las formulaciones siguientes permanecen planificadas:
+
+| Intención | Variaciones representativas | Estado |
+|---|---|---|
+| Resumen semanal | «¿Cuánto ha paseado esta semana?»<br/>«Resume la actividad de esta semana»<br/>«¿Cuántos paseos hemos dado esta semana?» | Motor disponible; tool pendiente |
+| Resumen mensual | «¿Qué distancia ha recorrido este mes?»<br/>«¿Cuánto tiempo ha paseado este mes?»<br/>«Resume la actividad de este mes» | Motor disponible; tool pendiente |
+| Promedios por paseo | «¿Cuál es la distancia media de sus paseos?»<br/>«¿Cuánto dura de media cada paseo?»<br/>«Dime el promedio de actividad» | Motor disponible; tool pendiente |
+| Comparación básica | «Compara este mes con el anterior»<br/>«¿Ha paseado más que en el periodo anterior?»<br/>«¿Cómo ha cambiado su actividad?» | Motor disponible; definición de periodos y tool pendientes |
+
+El catálogo detallado, las unidades y los casos vacíos se describen en [Capacidad de actividad y estadísticas de paseos](CAPACIDAD-DE-ACTIVIDAD.md).
+
 ## Capacidades planificadas
 
 Las siguientes familias pertenecen al alcance general, pero todavía no están disponibles y no deben presentarse como respuestas implementadas:
 
 | Área | Ejemplos de intención |
 |---|---|
-| Actividad y paseos | «¿Cuánto ha paseado esta semana?», «¿Cuál fue su último paseo?», «¿Qué distancia recorrió?» |
-| Estadísticas | «Compara este mes con el anterior», «¿Cuánto tiempo ha paseado hoy?» |
 | Salud y vacunación | «¿Qué vacunas tiene?», «Registra una vacuna», «¿Cuándo toca la siguiente dosis?» |
 | Recordatorios | «Recuérdame la próxima vacuna», «¿Qué cuidados tengo pendientes?» |
 | Edad calculada | «¿Cuántos años tiene Dappy?» |
