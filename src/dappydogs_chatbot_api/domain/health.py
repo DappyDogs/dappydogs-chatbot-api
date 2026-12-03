@@ -4,7 +4,7 @@ import re
 from collections.abc import Mapping
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
@@ -147,7 +147,7 @@ HealthRecord = Annotated[
     Field(discriminator="record_type"),
 ]
 
-_HEALTH_RECORD_ADAPTER: TypeAdapter[HealthRecord] = TypeAdapter(HealthRecord)  # type: ignore[arg-type]
+_HEALTH_RECORD_ADAPTER: TypeAdapter[HealthRecord] = TypeAdapter(cast(Any, HealthRecord))
 
 
 def validate_health_record(
