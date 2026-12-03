@@ -23,6 +23,7 @@ La documentación se organiza por responsabilidad. Cada documento distingue las 
 - [Base de datos de Firestore](datos/FIRESTORE-DATABASE.md): inventario, calidad, alcance y decisiones de compatibilidad.
 - [Acceso al perfil de usuario](datos/USER-PROFILE.md): contrato canónico y normalización de `Users`.
 - [Acceso a actividad y paseos](datos/ACTIVIDAD-Y-PASEOS.md): contrato canónico, paginación, normalización de `Routes` y estadísticas deterministas.
+- [Registros de salud y cuidados](datos/REGISTROS-DE-SALUD.md): esquema versionado, tipos temporales, índices, reglas y evolución de `healthRecords`.
 
 ## Infraestructura
 

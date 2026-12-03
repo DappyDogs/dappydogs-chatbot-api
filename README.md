@@ -74,7 +74,7 @@ FastAPI proporciona la frontera HTTP inicial de la aplicación. Los contratos de
 
 ## Desarrollo
 
-El repositorio se encuentra en su fase de fundaciones. La interfaz estándar de comandos es:
+La interfaz estándar de comandos de desarrollo es:
 
 ```bash
 make install-dev
@@ -84,10 +84,13 @@ make lint
 make types
 make test
 make check
+make install-rules
+make test-rules
 make run
 ```
 
 En Windows, los comandos utilizan `.venv/Scripts/python.exe`; en sistemas POSIX utilizan `.venv/bin/python`.
+Las pruebas de reglas requieren Node.js y Java 21 y se ejecutan contra un proyecto ficticio del emulador, nunca contra Firestore real.
 
 ### Configuración del modelo
 

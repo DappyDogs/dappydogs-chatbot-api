@@ -17,6 +17,9 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ### Añadido
 
+- Contrato cerrado y versionado de `healthRecords` para vacunas, desparasitaciones, medicaciones y citas.
+- Índices y reglas aisladas de `healthRecords`, con pruebas contra el emulador de Firestore.
+- Documentación del modelo temporal, seguridad y evolución de los registros de salud.
 - Fundaciones ejecutables del servicio Python con configuración tipada, endpoints de salud, pruebas automatizadas, formato, lint y comprobaciones estáticas de tipos.
 - Frontera de verificación de Firebase Auth y App Check con identidad derivada en el servidor, validación estricta de cabeceras, fallos saneados y pruebas de seguridad.
 - Integración continua mediante GitHub Actions para comprobar formato, lint, tipos estáticos y pruebas en cada `push` y `pull request`.
