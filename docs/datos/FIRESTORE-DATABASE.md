@@ -61,6 +61,8 @@ No existe una estructura canónica de salud o vacunación reutilizable para el c
 
 La nueva persistencia no reproduce las prácticas observadas en las colecciones heredadas. Su implementación pertenece a las capacidades específicas de salud y a sus flujos de propuesta y confirmación.
 
+El contrato previsto se describe en [Registros de salud y cuidados](REGISTROS-DE-SALUD.md). La revisión de solo lectura realizada el 2 de diciembre de 2026 confirma que las reglas globales publicadas permiten accesos demasiado amplios a usuarios autenticados. El fragmento estricto de `healthRecords` no puede desplegarse de forma segura mientras esa autorización global siga solapándose; su integración requiere revisar los accesos efectivos de las aplicaciones existentes y sustituir el comodín global sin provocar regresiones.
+
 ## Privacidad y operación
 
 `Users`, `Routes`, relaciones, mensajes y notificaciones contienen o permiten inferir información personal. Por ello:

@@ -1,0 +1,16 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Arnés aislado para validar healthRecords en el emulador. Antes de desplegar,
+    // este bloque debe integrarse en las reglas globales reales del proyecto.
+    match /Users/{uid}/healthRecords/{recordId} {
+      allow get, list: if request.auth != null && request.auth.uid == uid;
+      allow create, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

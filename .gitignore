@@ -18,6 +18,7 @@ htmlcov/
 build/
 dist/
 *.egg-info/
+node_modules/
 
 # Local configuration and secrets
 .env
