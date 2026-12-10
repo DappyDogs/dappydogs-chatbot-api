@@ -1,5 +1,6 @@
 import argparse
 import logging
+import os
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Protocol, cast
@@ -11,6 +12,7 @@ from google.cloud.firestore import Client as FirestoreClient
 
 from dappydogs_chatbot_api.adapters.health_records import FirestoreHealthReadRepository
 from dappydogs_chatbot_api.adapters.openai import OpenAIModelProvider
+from dappydogs_chatbot_api.adapters.pending_health import FirestorePendingHealthStore
 from dappydogs_chatbot_api.adapters.registered_pets import (
     EmbeddedProfileRegisteredPetsRepository,
 )
@@ -117,8 +119,10 @@ supplied by the user for that draft. Pass all known fields on each attempt and o
 missing fields so the application can ask for them. When a pending proposal is incomplete,
 answering a requested field (including a bare date or time) continues the same proposal.
 Call propose_health_record again with accumulated details from this draft. For appointments
-pass appointmentDate and appointmentTime separately. Use tomorrow/today/day_after_tomorrow
-for relative dates and YYYY-MM-DD for explicit dates. Assume Europe/Madrid and never ask
+pass appointmentDate and appointmentTime separately. Preserve date expressions as stated,
+including days of the week, relative dates, D/M, D/M/YY or D/M/YYYY, and qualifiers such
+as "del año que viene". Do not ask for a
+year if the user gives day and month. Assume Europe/Madrid and never ask
 for a city or timezone unless the user explicitly requests a different timezone; then ask
 for the equivalent Madrid time. Clarify contradictory dates, times, or veterinary credentials.
 A proposal is for review. Never claim that it
@@ -208,6 +212,7 @@ def build_chat_orchestrator(
     health_repository: HealthReadRepository | None = None,
     health_pets: RegisteredPetsRepository | None = None,
     pending_health: PendingHealthOperations | None = None,
+    pending_firestore: FirestorePendingHealthStore | None = None,
 ) -> tuple[ConversationOrchestrator, _RuntimeModelProvider]:
     normalizer = UserProfileNormalizer(ProfileCatalogs.unverified())
     repository = LocalSnapshotDogProfileRepository(users_directory, normalizer)
@@ -237,7 +242,8 @@ def build_chat_orchestrator(
         )
     if health_repository is not None and pending_health is None:
         pending_health = PendingHealthOperations(
-            health_pets if health_pets is not None else pet_profiles
+            health_pets if health_pets is not None else pet_profiles,
+            store=pending_firestore,
         )
     if pending_health is not None:
         tools += (build_health_proposal_tool(pending_health),)
@@ -249,6 +255,7 @@ def build_chat_orchestrator(
         registry,
         InMemoryConversationStore(),
         system_instruction=SYSTEM_INSTRUCTION,
+        health_confirmer=pending_firestore,
         direct_responder=_respond_without_model,
         direct_tool_selector=select_explicit_health_query
         if health_repository is not None
@@ -307,6 +314,15 @@ def main() -> int:
             args.users_directory,
             activity_service=activity_service,
             activity_periods=activity_periods,
+            pending_firestore=(
+                FirestorePendingHealthStore(
+                    firestore_client, timeout_seconds=settings.firestore_timeout_seconds
+                )
+                if firestore_client is not None
+                and settings.firestore_project_id == "demo-dappydogs"
+                and os.environ.get("FIRESTORE_EMULATOR_HOST") == "127.0.0.1:8180"
+                else None
+            ),
             health_repository=(
                 FirestoreHealthReadRepository(
                     firestore_client, timeout_seconds=settings.firestore_timeout_seconds

@@ -12,7 +12,7 @@ Los ejemplos sirven como catálogo funcional y como base para evaluaciones conve
 |---|---|---|
 | Directorio y perfil de mascotas | [Capacidad conversacional de perfil](CAPACIDAD-DE-PERFIL.md) | Disponible |
 | Actividad, paseos y estadísticas | [Capacidad de actividad y estadísticas de paseos](CAPACIDAD-DE-ACTIVIDAD.md) | Disponible con conexión Firestore configurada |
-| Salud y cuidados | [Capacidad de salud y cuidados](CAPACIDAD-DE-SALUD.md) | Consultas y propuestas de alta disponibles en el chat. Guardado y recordatorios pendientes. |
+| Salud y cuidados | [Capacidad de salud y cuidados](CAPACIDAD-DE-SALUD.md) | Consultas y propuestas de alta disponibles. Guardado confirmado disponible en el chat del emulador. |
 | Acciones con confirmación | Pendiente de la capacidad funcional correspondiente | Planificada |
 | Seguridad veterinaria y límites | [Seguridad veterinaria y límites de uso](../seguridad/SEGURIDAD-VETERINARIA-Y-LIMITES.md) | Disponible en el runtime conversacional local |
 
@@ -80,7 +80,6 @@ Las siguientes familias pertenecen al alcance general, pero todavía no están d
 
 | Área | Ejemplos de intención |
 |---|---|
-| Escritura confirmada de salud | Confirmar y guardar una propuesta de alta ya revisada. |
 | Recordatorios | «Recuérdame la próxima vacuna», «¿Qué cuidados tengo pendientes?» |
 | Edad calculada | «¿Cuántos años tiene Dappy?» |
 

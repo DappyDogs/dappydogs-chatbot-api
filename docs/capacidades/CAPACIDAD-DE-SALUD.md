@@ -20,10 +20,12 @@ El servicio resuelve la mascota dentro del perfil autorizado. Si el usuario indi
 1. El usuario pide anotar un registro, por ejemplo «Apunta una cita veterinaria para mañana a las 12:00».
 2. El chat interpreta la petición y pregunta por los campos obligatorios que faltan. En el ejemplo, pregunta «¿Cuál es el motivo de la cita?».
 3. Si los datos son válidos, el chat muestra un borrador con la mascota y los campos que se van a revisar. El consumidor recibe también la propuesta estructurada, con su versión y vencimiento.
-4. Si el usuario responde «Los datos son correctos», el chat conserva el borrador y explica que el guardado aún no está disponible.
+4. En el chat del emulador, si el usuario responde «Los datos son correctos», se le pide la confirmación explícita. Al escribir «Confirmo», el chat guarda la propuesta revisada. Repetir la confirmación devuelve el resultado del primer guardado.
 
 Las fechas y horas de nuevas citas se interpretan en la zona `Europe/Madrid` y la vista previa muestra la hora peninsular española. El contrato conserva el instante en UTC.
 
-La edición validada está disponible en el servicio de propuestas. La edición desde el chat, la tarjeta móvil y la escritura tras confirmar quedan pendientes de integración. El borrador se mantiene en memoria del proceso.
+Puedes indicar la fecha como `13/12`, `13/12/26`, `13/12/2026` o `1/9`. Si omites el año, se usa el año actual en Madrid. Una expresión como «el día 01/09 del año que viene» selecciona el año siguiente. También puedes responder «mañana», «pasado mañana» o «el domingo que viene». La vista previa muestra siempre la fecha completa para que puedas comprobarla antes de guardar.
+
+La edición validada está disponible en el servicio de propuestas. La edición desde el chat, la tarjeta móvil y la activación del guardado en un entorno real quedan pendientes de integración.
 
 Consulta el [contrato de registros de salud](../datos/REGISTROS-DE-SALUD.md) para ver los campos y sus validaciones y la [política de seguridad veterinaria](../seguridad/SEGURIDAD-VETERINARIA-Y-LIMITES.md) para conocer los límites del chat.

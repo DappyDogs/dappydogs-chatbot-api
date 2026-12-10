@@ -24,6 +24,7 @@ class ToolResult:
     pet_name: str | None = None
     pet_name_only: bool = False
     proposal: ProposalReview | None = None
+    pending_follow_up: ToolCall | None = None
 
     def __post_init__(self) -> None:
         if self.final_response is not None and not self.final_response.strip():
@@ -69,6 +70,7 @@ class ExecutedToolResult:
     pet_name: str | None = None
     pet_name_only: bool = False
     proposal: ProposalReview | None = None
+    pending_follow_up: ToolCall | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,4 +176,5 @@ class ToolRegistry:
             pet_name=output.pet_name if isinstance(output, ToolResult) else None,
             pet_name_only=isinstance(output, ToolResult) and output.pet_name_only,
             proposal=output.proposal if isinstance(output, ToolResult) else None,
+            pending_follow_up=output.pending_follow_up if isinstance(output, ToolResult) else None,
         )

@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from re import fullmatch, sub
 from types import MappingProxyType
 from typing import Literal
+from unicodedata import combining, normalize
 from zoneinfo import ZoneInfo
 
 from pydantic import Field
@@ -22,6 +23,7 @@ from dappydogs_chatbot_api.application.tools import (
     ToolResult,
 )
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
+from dappydogs_chatbot_api.domain.conversation import ToolCall
 from dappydogs_chatbot_api.domain.health import ProfessionalCredentialType
 
 type _RecordType = Literal["vaccination", "deworming", "medication", "appointment"]
@@ -47,7 +49,8 @@ class HealthProposalArguments(ToolArguments):
     startDate: str | None = Field(default=None, description="Civil date YYYY-MM-DD")
     endDate: str | None = Field(default=None, description="Civil date YYYY-MM-DD")
     appointmentDate: str | None = Field(
-        default=None, description="Calendar date YYYY-MM-DD or today, tomorrow, day_after_tomorrow"
+        default=None,
+        description="Date as stated: D/M[/YY or YYYY], YYYY-MM-DD, relative day or weekday",
     )
     appointmentTime: str | None = Field(default=None, description="Local time HH:MM, 24-hour")
     batchNumber: str | None = Field(default=None, min_length=1, max_length=80)
@@ -88,15 +91,61 @@ _RECORD_LABELS = {
 }
 _MADRID = ZoneInfo("Europe/Madrid")
 _RELATIVE_DAYS = {"today": 0, "tomorrow": 1, "day_after_tomorrow": 2}
+_WEEKDAYS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+_NUMERIC_DATE = (
+    r"(?:(?:el dia|el|dia) )?([0-9]{1,2})/([0-9]{1,2})"
+    r"(?:/([0-9]{4}|[0-9]{2})|( del ano que viene| del proximo ano))?"
+)
+_WEEKDAY = rf"(?:(?:el|este|proximo) )?({'|'.join(_WEEKDAYS)})(?: que viene)?"
+_RELATIVE_DATE = r"(hoy|manana|(?:pasado ){1,6}manana)"
+
+
+def _date_text(value: str) -> str:
+    plain = "".join(char for char in normalize("NFKD", value.casefold()) if not combining(char))
+    return " ".join(plain.strip(" ¡!¿?.,").split())
+
+
+def _civil_appointment_date(value: str, today: date) -> date:
+    text = _date_text(value)
+    if fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):
+        return date.fromisoformat(text)
+    numeric = fullmatch(_NUMERIC_DATE, text)
+    if numeric:
+        day, month, year, next_year = numeric.groups()
+        if year is None:
+            resolved_year = today.year + int(next_year is not None)
+        else:
+            resolved_year = int(year) + (2000 if len(year) == 2 else 0)
+        return date(resolved_year, int(month), int(day))
+    if text in _RELATIVE_DAYS:
+        return today + timedelta(days=_RELATIVE_DAYS[text])
+    if fullmatch(_RELATIVE_DATE, text):
+        return today + timedelta(days=0 if text == "hoy" else len(text.split()))
+    weekday = fullmatch(_WEEKDAY, text)
+    if weekday:
+        offset = (_WEEKDAYS.index(weekday[1]) - today.weekday()) % 7
+        if not offset and (text.startswith("proximo ") or text.endswith(" que viene")):
+            offset = 7
+        return today + timedelta(days=offset)
+    raise ValueError("Invalid appointment date")
+
+
+def continue_appointment_date(message: str, pending: ToolCall | None) -> ToolCall | None:
+    if pending is None or pending.name != "propose_health_record":
+        return None
+    text = _date_text(message)
+    if not (
+        fullmatch(_NUMERIC_DATE, text)
+        or fullmatch(_WEEKDAY, text)
+        or fullmatch(_RELATIVE_DATE, text)
+        or fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text)
+    ):
+        return None
+    return ToolCall(pending.name, {**pending.arguments, "appointmentDate": text})
 
 
 def _appointment_instant(day: str, hour: str, now: datetime) -> datetime:
-    if day in _RELATIVE_DAYS:
-        civil_date = now.astimezone(_MADRID).date() + timedelta(days=_RELATIVE_DAYS[day])
-    elif fullmatch(r"\d{4}-\d{2}-\d{2}", day):
-        civil_date = date.fromisoformat(day)
-    else:
-        raise ValueError("Invalid appointment date")
+    civil_date = _civil_appointment_date(day, now.astimezone(_MADRID).date())
     if not fullmatch(r"\d{2}:\d{2}", hour):
         raise ValueError("Invalid appointment time")
     local = datetime.combine(civil_date, time.fromisoformat(hour))
@@ -156,6 +205,11 @@ def build_health_proposal_tool(
                     f"Propuesta de {_RECORD_LABELS[arguments.recordType]} incompleta. "
                     f"Pregunta pendiente al usuario: {_missing_question(missing)}"
                 ),
+                pending_follow_up=(
+                    ToolCall("propose_health_record", arguments.model_dump(exclude_none=True))
+                    if missing == ["appointmentDate"]
+                    else None
+                ),
             )
         if arguments.recordType == "appointment":
             try:
@@ -167,6 +221,10 @@ def build_health_proposal_tool(
                     {},
                     "¿Puedes darme otra fecha u hora? Esa combinación no es válida "
                     "o es ambigua en la hora peninsular española.",
+                    pending_follow_up=ToolCall(
+                        "propose_health_record",
+                        arguments.model_dump(exclude={"appointmentDate"}, exclude_none=True),
+                    ),
                 )
         try:
             for value in fields.values():
