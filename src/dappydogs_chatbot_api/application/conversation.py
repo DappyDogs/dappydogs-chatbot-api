@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from threading import RLock
 from typing import Protocol
 
+from dappydogs_chatbot_api.application.pending_health import ProposalReview, acknowledges_proposal
 from dappydogs_chatbot_api.application.safety import (
     OUT_OF_SCOPE_RESPONSE,
     VeterinarySafetyPolicy,
@@ -70,6 +71,7 @@ class ConversationTurn:
 class ConversationResult:
     content: str
     should_end: bool = False
+    proposals: tuple[ProposalReview, ...] = ()
 
 
 @dataclass(slots=True)
@@ -201,6 +203,19 @@ class ConversationOrchestrator:
             history.append(ConversationMessage(MessageRole.ASSISTANT, safety_response))
             self._store.save(principal, turn.conversation_id, history)
             return ConversationResult(safety_response)
+        if (
+            len(history) >= 2
+            and history[-2].proposal_review_shown
+            and acknowledges_proposal(turn.user_message)
+        ):
+            content = (
+                "Gracias por revisar los datos. Esta versión del chat aún no puede guardarlos."
+            )
+            history.append(
+                ConversationMessage(MessageRole.ASSISTANT, content, proposal_review_shown=True)
+            )
+            self._store.save(principal, turn.conversation_id, history)
+            return ConversationResult(content)
         if self._direct_responder is not None:
             direct_response = self._direct_responder(turn.user_message)
             if direct_response is not None:
@@ -271,7 +286,10 @@ class ConversationOrchestrator:
                 raise ConversationLimitError
             tool_rounds += 1
             try:
-                prepared_calls = tuple(self._registry.prepare(call) for call in response.tool_calls)
+                prepared_calls = tuple(
+                    self._registry.prepare(call, conversation_id=turn.conversation_id)
+                    for call in response.tool_calls
+                )
             except ToolRegistryError as error:
                 raise ConversationToolRejectedError from error
             provider_messages.append(
@@ -321,6 +339,17 @@ class ConversationOrchestrator:
                 history_content = safety_response or separator.join(
                     result.history_summary or response for result, response in visible_results
                 )
-                history.append(ConversationMessage(MessageRole.ASSISTANT, history_content))
+                proposals = tuple(
+                    result.proposal
+                    for result, _ in visible_results
+                    if safety_response is None and result.proposal is not None
+                )
+                history.append(
+                    ConversationMessage(
+                        MessageRole.ASSISTANT,
+                        history_content,
+                        proposal_review_shown=bool(proposals),
+                    )
+                )
                 self._store.save(principal, turn.conversation_id, history)
-                return ConversationResult(content)
+                return ConversationResult(content, proposals=proposals)

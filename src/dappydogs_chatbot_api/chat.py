@@ -2,7 +2,7 @@ import argparse
 import logging
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Protocol, cast
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -42,10 +42,12 @@ from dappydogs_chatbot_api.application.conversation import (
     ConversationTurn,
     InMemoryConversationStore,
 )
+from dappydogs_chatbot_api.application.health_proposal_tool import build_health_proposal_tool
 from dappydogs_chatbot_api.application.health_tool import (
     build_health_query_tool,
     select_explicit_health_query,
 )
+from dappydogs_chatbot_api.application.pending_health import PendingHealthOperations
 from dappydogs_chatbot_api.application.pets import GetRegisteredPets
 from dappydogs_chatbot_api.application.pets_tool import build_registered_pets_tool
 from dappydogs_chatbot_api.application.profile import GetDogProfile
@@ -54,7 +56,7 @@ from dappydogs_chatbot_api.application.social import (
     respond_to_social_message,
     should_end_conversation,
 )
-from dappydogs_chatbot_api.application.tools import RegisteredTool, ToolRegistry
+from dappydogs_chatbot_api.application.tools import ToolDefinition, ToolRegistry
 from dappydogs_chatbot_api.application.usage import (
     ConversationEvent,
     InMemoryDailyUsageLimiter,
@@ -108,7 +110,19 @@ get_walk_record twice with the same period: once by duration and once by distanc
 Never calculate, adjust, or infer activity figures yourself; use the exact tool result.
 When available, use query_health_records for recorded health data, including vaccination
 history and upcoming vaccination dates and veterinary appointments. Ask which type if
-unclear. Never use recorded dates as recommendations or offer health writes.
+unclear. Never use recorded dates as recommendations.
+When propose_health_record is available, use it only if the user explicitly asks to add
+a health record or is supplying requested details for that same draft. Use only facts
+supplied by the user for that draft. Pass all known fields on each attempt and omit
+missing fields so the application can ask for them. When a pending proposal is incomplete,
+answering a requested field (including a bare date or time) continues the same proposal.
+Call propose_health_record again with accumulated details from this draft. For appointments
+pass appointmentDate and appointmentTime separately. Use tomorrow/today/day_after_tomorrow
+for relative dates and YYYY-MM-DD for explicit dates. Assume Europe/Madrid and never ask
+for a city or timezone unless the user explicitly requests a different timezone; then ask
+for the equivalent Madrid time. Clarify contradictory dates, times, or veterinary credentials.
+A proposal is for review. Never claim that it
+was saved as a health record, and never use the tool for confirmation, edits, or deletion.
 For veterinary appointments use record_type=appointment, even if the question mentions a
 pet or asks whether anything is registered. Use mode=upcoming for future appointments
 and mode=list for appointment history. Do not use profile or pet-count tools for these.
@@ -193,6 +207,7 @@ def build_chat_orchestrator(
     activity_periods: ActivityPeriodFactory | None = None,
     health_repository: HealthReadRepository | None = None,
     health_pets: RegisteredPetsRepository | None = None,
+    pending_health: PendingHealthOperations | None = None,
 ) -> tuple[ConversationOrchestrator, _RuntimeModelProvider]:
     normalizer = UserProfileNormalizer(ProfileCatalogs.unverified())
     repository = LocalSnapshotDogProfileRepository(users_directory, normalizer)
@@ -201,7 +216,7 @@ def build_chat_orchestrator(
     pets_capability = GetRegisteredPets(pet_profiles)
     if (activity_service is None) is not (activity_periods is None):
         raise ValueError("activity_service and activity_periods must be configured together")
-    tools: tuple[RegisteredTool[Any], ...] = (
+    tools: tuple[ToolDefinition, ...] = (
         build_dog_profile_tool(profile_capability),
         build_registered_pets_tool(pets_capability),
     )
@@ -220,7 +235,14 @@ def build_chat_orchestrator(
                 timezone=ZoneInfo(settings.activity_timezone),
             ),
         )
-    registry = ToolRegistry("1.3" if health_repository is not None else "1.1", tools)
+    if health_repository is not None and pending_health is None:
+        pending_health = PendingHealthOperations(
+            health_pets if health_pets is not None else pet_profiles
+        )
+    if pending_health is not None:
+        tools += (build_health_proposal_tool(pending_health),)
+    version = "1.4" if pending_health is not None else "1.1"
+    registry = ToolRegistry(version, tools)
     provider = _build_model_provider(settings)
     orchestrator = ConversationOrchestrator(
         provider,

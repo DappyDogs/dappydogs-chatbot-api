@@ -35,6 +35,7 @@ class ConversationMessage:
     content: str
     tool_name: str | None = None
     tool_calls: tuple[ToolCall, ...] = ()
+    proposal_review_shown: bool = False
 
     def __post_init__(self) -> None:
         if not self.content.strip() and not self.tool_calls:

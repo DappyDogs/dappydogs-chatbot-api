@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from dappydogs_chatbot_api.application.pending_health import ProposalReview
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 from dappydogs_chatbot_api.domain.conversation import ToolCall
 from dappydogs_chatbot_api.ports.model import ModelTool
@@ -22,6 +23,7 @@ class ToolResult:
     history_summary: str | None = None
     pet_name: str | None = None
     pet_name_only: bool = False
+    proposal: ProposalReview | None = None
 
     def __post_init__(self) -> None:
         if self.final_response is not None and not self.final_response.strip():
@@ -66,14 +68,14 @@ class ExecutedToolResult:
     history_summary: str | None = None
     pet_name: str | None = None
     pet_name_only: bool = False
+    proposal: ProposalReview | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class RegisteredTool[ArgumentsT: ToolArguments]:
+class _ToolContract[ArgumentsT: ToolArguments]:
     name: str
     description: str
     arguments_type: type[ArgumentsT]
-    handler: ToolHandler[ArgumentsT]
 
     def model_contract(self) -> ModelTool:
         return ModelTool(
@@ -83,11 +85,24 @@ class RegisteredTool[ArgumentsT: ToolArguments]:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class RegisteredTool[ArgumentsT: ToolArguments](_ToolContract[ArgumentsT]):
+    handler: ToolHandler[ArgumentsT]
+
+
+@dataclass(frozen=True, slots=True)
+class RegisteredConversationTool[ArgumentsT: ToolArguments](_ToolContract[ArgumentsT]):
+    handler: Callable[[AuthenticatedPrincipal, ArgumentsT, str], ToolOutput]
+
+
+type ToolDefinition = RegisteredTool[Any] | RegisteredConversationTool[Any]
+
+
 class ToolRegistry:
     def __init__(
         self,
         version: str,
-        tools: tuple[RegisteredTool[Any], ...] = (),
+        tools: tuple[ToolDefinition, ...] = (),
         *,
         max_result_bytes: int = 32_768,
     ) -> None:
@@ -95,7 +110,7 @@ class ToolRegistry:
             raise ValueError("registry version cannot be empty")
         if max_result_bytes < 1:
             raise ValueError("max_result_bytes must be positive")
-        by_name: dict[str, RegisteredTool[Any]] = {}
+        by_name: dict[str, ToolDefinition] = {}
         for tool in tools:
             if not tool.name.strip() or tool.name in by_name:
                 raise ValueError("tool names must be non-empty and unique")
@@ -113,7 +128,7 @@ class ToolRegistry:
     def model_contracts(self) -> tuple[ModelTool, ...]:
         return tuple(tool.model_contract() for tool in self._tools.values())
 
-    def prepare(self, call: ToolCall) -> PreparedToolCall:
+    def prepare(self, call: ToolCall, *, conversation_id: str | None = None) -> PreparedToolCall:
         tool = self._tools.get(call.name)
         if tool is None:
             raise UnknownToolError
@@ -121,6 +136,12 @@ class ToolRegistry:
             validated = tool.arguments_type.model_validate(call.arguments)
         except ValidationError as error:
             raise InvalidToolArgumentsError from error
+        if isinstance(tool, RegisteredConversationTool):
+            if conversation_id is None:
+                raise InvalidToolArgumentsError
+            return PreparedToolCall(
+                execute=lambda principal: tool.handler(principal, validated, conversation_id)
+            )
         return PreparedToolCall(execute=lambda principal: tool.handler(principal, validated))
 
     def execute(
@@ -152,4 +173,5 @@ class ToolRegistry:
             history_summary=output.history_summary if isinstance(output, ToolResult) else None,
             pet_name=output.pet_name if isinstance(output, ToolResult) else None,
             pet_name_only=isinstance(output, ToolResult) and output.pet_name_only,
+            proposal=output.proposal if isinstance(output, ToolResult) else None,
         )
