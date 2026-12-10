@@ -15,6 +15,8 @@ from dappydogs_chatbot_api.application.social import (
         ("hola", "¡Hola! ¿En qué puedo ayudarte?"),
         ("¿Qué tal estás?", "¡Muy bien, gracias! ¿En qué puedo ayudarte?"),
         ("bye!", "See you soon!"),
+        ("Gracias, ¡hasta luego!", "¡Hasta pronto!"),
+        ("Chao!", "¡Hasta pronto!"),
     ],
 )
 def test_social_messages_receive_deterministic_responses(message: str, expected: str) -> None:
@@ -27,6 +29,7 @@ def test_social_messages_receive_deterministic_responses(message: str, expected:
         "adiós, pero antes dime cómo se llama mi perro",
         "hola, ¿cuántas mascotas tengo?",
         "gracias por decirme qué raza tiene",
+        "gracias, hasta luego, pero dime antes qué citas tengo",
     ],
 )
 def test_messages_with_product_questions_are_not_intercepted(message: str) -> None:
@@ -34,6 +37,18 @@ def test_messages_with_product_questions_are_not_intercepted(message: str) -> No
     assert not should_end_conversation(message)
 
 
-@pytest.mark.parametrize("message", ["adiós!", "hasta luego", "bye", "see you"])
+@pytest.mark.parametrize(
+    "message",
+    [
+        "adiós!",
+        "hasta luego",
+        "bye",
+        "see you",
+        "Gracias, ¡hasta luego!",
+        "Bye, thanks!",
+        "Chao!",
+        "Chau",
+    ],
+)
 def test_farewells_end_the_conversation(message: str) -> None:
     assert should_end_conversation(message)

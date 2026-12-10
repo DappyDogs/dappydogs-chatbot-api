@@ -21,7 +21,12 @@ from dappydogs_chatbot_api.application.usage import (
     UsageLimiter,
 )
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
-from dappydogs_chatbot_api.domain.conversation import ConversationMessage, MessageRole
+from dappydogs_chatbot_api.domain.conversation import (
+    ConversationMessage,
+    MessageRole,
+    ModelResponse,
+    ToolCall,
+)
 from dappydogs_chatbot_api.ports.model import ModelProvider, ModelProviderError
 
 
@@ -140,6 +145,7 @@ class ConversationOrchestrator:
         *,
         system_instruction: str,
         direct_responder: Callable[[str], str | None] | None = None,
+        direct_tool_selector: Callable[[str], ToolCall | None] | None = None,
         conversation_ender: Callable[[str], bool] | None = None,
         safety_policy: VeterinarySafetyPolicy | None = None,
         usage_limiter: UsageLimiter | None = None,
@@ -168,6 +174,7 @@ class ConversationOrchestrator:
         self._store = store
         self._system_instruction = system_instruction
         self._direct_responder = direct_responder
+        self._direct_tool_selector = direct_tool_selector
         self._conversation_ender = conversation_ender or (lambda message: False)
         self._safety_policy = safety_policy or VeterinarySafetyPolicy()
         self._usage_limiter = usage_limiter or UnlimitedUsageLimiter()
@@ -213,11 +220,20 @@ class ConversationOrchestrator:
         ]
 
         tool_rounds = 0
+        direct_call = (
+            self._direct_tool_selector(turn.user_message)
+            if self._direct_tool_selector is not None
+            else None
+        )
         while True:
             try:
-                response = self._provider.complete(
-                    provider_messages, self._registry.model_contracts()
-                )
+                if direct_call is not None:
+                    response = ModelResponse(tool_calls=(direct_call,))
+                    direct_call = None
+                else:
+                    response = self._provider.complete(
+                        provider_messages, self._registry.model_contracts()
+                    )
             except ModelProviderError as error:
                 raise ConversationProviderUnavailableError from error
 
@@ -285,11 +301,26 @@ class ConversationOrchestrator:
             if final_responses:
                 if len(final_responses) != len(executed_results):
                     raise ConversationToolRejectedError
-                content = " ".join(final_responses)
+                named_pets = {
+                    result.pet_name
+                    for result in executed_results
+                    if not result.pet_name_only and result.pet_name is not None
+                }
+                visible_results = tuple(
+                    (result, response)
+                    for result, response in zip(executed_results, final_responses, strict=True)
+                    if not (result.pet_name_only and result.pet_name in named_pets)
+                )
+                final_responses = tuple(response for _, response in visible_results)
+                separator = "\n\n" if any("\n" in item for item in final_responses) else " "
+                content = separator.join(dict.fromkeys(final_responses))
                 safety_response = self._safety_policy.refusal_for_output(content)
                 if safety_response is not None:
                     self._event_recorder(ConversationEvent.SAFETY_OUTPUT_REFUSED)
                     content = safety_response
-                history.append(ConversationMessage(MessageRole.ASSISTANT, content))
+                history_content = safety_response or separator.join(
+                    result.history_summary or response for result, response in visible_results
+                )
+                history.append(ConversationMessage(MessageRole.ASSISTANT, history_content))
                 self._store.save(principal, turn.conversation_id, history)
                 return ConversationResult(content)

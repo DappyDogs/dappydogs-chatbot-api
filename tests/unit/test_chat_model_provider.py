@@ -1,3 +1,5 @@
+from argparse import Namespace
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -6,11 +8,13 @@ from dappydogs_chatbot_api.adapters.openai import OpenAIModelProvider
 from dappydogs_chatbot_api.application.conversation import (
     ConversationOrchestrator,
     ConversationProviderUnavailableError,
+    ConversationQuotaExceededError,
 )
 from dappydogs_chatbot_api.chat import (
     SYSTEM_INSTRUCTION,
     _build_model_provider,
     _run_turn,
+    main,
 )
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 from dappydogs_chatbot_api.settings import Settings
@@ -66,3 +70,26 @@ def test_chat_returns_a_safe_message_when_openai_is_unavailable(
         "¡Vaya! Ahora mismo no puedo responderte. Inténtalo de nuevo dentro de unos minutos, "
         "por favor."
     )
+
+
+def test_interactive_chat_exits_at_quota(monkeypatch, capsys) -> None:
+    orchestrator = Mock(spec=ConversationOrchestrator)
+    orchestrator.execute.side_effect = ConversationQuotaExceededError
+    provider = Mock()
+    prompt = Mock(return_value="¿Cuántos paseos he dado?")
+    monkeypatch.setattr("builtins.input", prompt)
+    monkeypatch.setattr(
+        "dappydogs_chatbot_api.chat.parse_args",
+        lambda: Namespace(user_id="verified-user", users_directory=Path("."), question=None),
+    )
+    monkeypatch.setattr(
+        "dappydogs_chatbot_api.chat._build_activity_runtime", lambda _: (None, None, None)
+    )
+    monkeypatch.setattr(
+        "dappydogs_chatbot_api.chat.build_chat_orchestrator",
+        lambda *args, **kwargs: (orchestrator, provider),
+    )
+    assert main() == 0
+    prompt.assert_called_once()
+    provider.close.assert_called_once()
+    assert "Has alcanzado el límite diario" in capsys.readouterr().out

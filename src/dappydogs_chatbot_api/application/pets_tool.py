@@ -50,9 +50,17 @@ class RegisteredPetsToolHandler:
             payload = self._capability.execute(principal)
         except RegisteredPetsUnavailableError as error:
             raise ToolExecutionError from error
+        response = _render_registered_pets(payload, arguments.output)
+        name = None
+        if arguments.output is RegisteredPetsOutput.NAMES:
+            names = _available_names(payload["pets"])
+            if len(names) == 1:
+                name = names[0]
         return ToolResult(
             payload=payload,
-            final_response=_render_registered_pets(payload, arguments.output),
+            final_response=response,
+            pet_name=name,
+            pet_name_only=name is not None,
         )
 
 
