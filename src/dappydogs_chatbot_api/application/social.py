@@ -3,6 +3,8 @@ import unicodedata
 
 _SPANISH_RESPONSES = {
     "adios": "¡Hasta pronto!",
+    "chao": "¡Hasta pronto!",
+    "chau": "¡Hasta pronto!",
     "hasta luego": "¡Hasta pronto!",
     "nos vemos": "¡Hasta pronto!",
     "gracias": "¡De nada!",
@@ -24,16 +26,35 @@ _ENGLISH_RESPONSES = {
     "how are you": "I'm doing well, thank you! How can I help?",
 }
 
-_FAREWELLS = frozenset({"adios", "hasta luego", "nos vemos", "goodbye", "bye", "see you"})
+_FAREWELLS = frozenset(
+    {"adios", "chao", "chau", "hasta luego", "nos vemos", "goodbye", "bye", "see you"}
+)
+_THANKS = ("muchas gracias", "gracias", "thank you", "thanks")
 
 
 def respond_to_social_message(message: str) -> str | None:
     normalized = _normalize(message)
+    farewell = _farewell(normalized)
+    if farewell is not None:
+        return _SPANISH_RESPONSES.get(farewell) or _ENGLISH_RESPONSES.get(farewell)
     return _SPANISH_RESPONSES.get(normalized) or _ENGLISH_RESPONSES.get(normalized)
 
 
 def should_end_conversation(message: str) -> bool:
-    return _normalize(message) in _FAREWELLS
+    return _farewell(_normalize(message)) is not None
+
+
+def _farewell(normalized: str) -> str | None:
+    if normalized in _FAREWELLS:
+        return normalized
+    for thanks in _THANKS:
+        for candidate in (
+            normalized.removeprefix(thanks + " "),
+            normalized.removesuffix(" " + thanks),
+        ):
+            if candidate in _FAREWELLS:
+                return candidate
+    return None
 
 
 def _normalize(message: str) -> str:

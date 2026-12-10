@@ -19,7 +19,8 @@ def vaccination_document() -> dict[str, object]:
         "recordId": "health_01",
         "ownerUid": "verified-user",
         "recordType": "vaccination",
-        "schemaVersion": 1,
+        "schemaVersion": 2,
+        "petId": "dappy",
         "origin": "chatbot",
         "idempotencyKey": "health:create:0001",
         "createdAt": datetime(2026, 12, 2, 10, tzinfo=UTC),
@@ -98,7 +99,7 @@ def test_validates_each_supported_record_type(
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("schemaVersion", 2),
+        ("schemaVersion", 3),
         ("recordType", "unknown"),
         ("applicationDate", "1764547200"),
         ("applicationDate", "01/12/2026"),

@@ -112,9 +112,17 @@ class DogProfileToolHandler:
             )
         except ProfileCapabilityUnavailableError as error:
             raise ToolExecutionError from error
+        pet_name = None
+        if arguments.fields == (ProfileAttribute.NAME,) and payload.get("status") == "found":
+            raw_name = payload["fields"].get(ProfileAttribute.NAME.value, {})
+            value = raw_name.get("value")
+            if raw_name.get("status") == "available" and isinstance(value, str):
+                pet_name = safe_text(value)
         return ToolResult(
             payload=payload,
             final_response=_render_response(payload, arguments.fields, pet_name=arguments.pet_name),
+            pet_name=pet_name,
+            pet_name_only=pet_name is not None,
         )
 
 

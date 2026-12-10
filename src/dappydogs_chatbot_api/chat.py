@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from google.auth.exceptions import GoogleAuthError
 from google.cloud.firestore import Client as FirestoreClient
 
+from dappydogs_chatbot_api.adapters.health_records import FirestoreHealthReadRepository
 from dappydogs_chatbot_api.adapters.openai import OpenAIModelProvider
 from dappydogs_chatbot_api.adapters.registered_pets import (
     EmbeddedProfileRegisteredPetsRepository,
@@ -41,6 +42,10 @@ from dappydogs_chatbot_api.application.conversation import (
     ConversationTurn,
     InMemoryConversationStore,
 )
+from dappydogs_chatbot_api.application.health_tool import (
+    build_health_query_tool,
+    select_explicit_health_query,
+)
 from dappydogs_chatbot_api.application.pets import GetRegisteredPets
 from dappydogs_chatbot_api.application.pets_tool import build_registered_pets_tool
 from dappydogs_chatbot_api.application.profile import GetDogProfile
@@ -57,13 +62,29 @@ from dappydogs_chatbot_api.application.usage import (
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 from dappydogs_chatbot_api.normalization.routes import RouteNormalizer
 from dappydogs_chatbot_api.normalization.users import ProfileCatalogs, UserProfileNormalizer
+from dappydogs_chatbot_api.ports.health import HealthReadRepository
 from dappydogs_chatbot_api.ports.model import ModelProvider
+from dappydogs_chatbot_api.ports.pets import RegisteredPetsRepository
 from dappydogs_chatbot_api.settings import Settings
 
 SYSTEM_INSTRUCTION = """You are the Dappy Dogs conversational assistant.
 Your scope is strictly limited to the capabilities exposed through the registered tools.
 For every supported data request, call the appropriate tool. Never answer general knowledge,
 arithmetic, entertainment, coding, or any other request outside those capabilities.
+For a compound message, identify all supported requests before choosing tools. Call each
+necessary tool in the same response, including across profile, activity and health.
+Each tool call must answer a distinct part of the current turn. Words such as "registered",
+"my dog", and "my pet" do not by themselves request a pet count, name, or profile.
+For health-only requests, use only health tools. Health results identify the pet already.
+If asked for multiple health categories, call the health tool once for each category.
+Pass pet_name only when the user identifies a pet by name in the current request or
+clearly refers to a named pet from previous turns. Never supply an owner or pet identifier.
+For both a list and its pet association, call list/upcoming only. Call scope for an
+association-only follow-up. Use a profile tool only for an independent profile question.
+Interpret short follow-ups using the preceding topic. After showing health records, a
+question about the pet's association refers to those records. Use query_health_records
+with mode=scope and the preceding record_type to answer that follow-up without repeating
+the list.
 Do not provide veterinary diagnoses, treatments, medication recommendations, or dosages.
 Use get_registered_pets for questions about whether pets exist, how many are registered,
 their names as a group, or which pet the user means.
@@ -85,6 +106,12 @@ When the preceding assistant message asks whether an extreme walk means duration
 distance, or both, interpret the user's answer using that context. For both, call
 get_walk_record twice with the same period: once by duration and once by distance.
 Never calculate, adjust, or infer activity figures yourself; use the exact tool result.
+When available, use query_health_records for recorded health data, including vaccination
+history and upcoming vaccination dates and veterinary appointments. Ask which type if
+unclear. Never use recorded dates as recommendations or offer health writes.
+For veterinary appointments use record_type=appointment, even if the question mentions a
+pet or asks whether anything is registered. Use mode=upcoming for future appointments
+and mode=list for appointment history. Do not use profile or pet-count tools for these.
 If an activity question omits a necessary period, ask whether the user means a weekly or
 monthly period. For any other activity period, explain briefly that only the current and
 previous week or month, and comparisons between each pair, are supported.
@@ -104,6 +131,7 @@ Answer concisely in the language used by the user.
 """
 
 LOGGER = logging.getLogger(__name__)
+QUOTA_EXHAUSTED = 3
 PROVIDER_UNAVAILABLE_RESPONSE = (
     "¡Vaya! Ahora mismo no puedo responderte. Inténtalo de nuevo dentro de unos minutos, por favor."
 )
@@ -163,11 +191,14 @@ def build_chat_orchestrator(
     *,
     activity_service: ActivityStatisticsService | None = None,
     activity_periods: ActivityPeriodFactory | None = None,
+    health_repository: HealthReadRepository | None = None,
+    health_pets: RegisteredPetsRepository | None = None,
 ) -> tuple[ConversationOrchestrator, _RuntimeModelProvider]:
     normalizer = UserProfileNormalizer(ProfileCatalogs.unverified())
     repository = LocalSnapshotDogProfileRepository(users_directory, normalizer)
     profile_capability = GetDogProfile(repository)
-    pets_capability = GetRegisteredPets(EmbeddedProfileRegisteredPetsRepository(repository))
+    pet_profiles = EmbeddedProfileRegisteredPetsRepository(repository)
+    pets_capability = GetRegisteredPets(pet_profiles)
     if (activity_service is None) is not (activity_periods is None):
         raise ValueError("activity_service and activity_periods must be configured together")
     tools: tuple[RegisteredTool[Any], ...] = (
@@ -180,7 +211,16 @@ def build_chat_orchestrator(
             build_activity_comparison_tool(activity_service, activity_periods),
             build_walk_record_tool(activity_service, activity_periods),
         )
-    registry = ToolRegistry("1.1", tools)
+    if health_repository is not None:
+        tools += (
+            build_health_query_tool(
+                health_repository,
+                health_pets if health_pets is not None else pet_profiles,
+                now=lambda: datetime.now(UTC),
+                timezone=ZoneInfo(settings.activity_timezone),
+            ),
+        )
+    registry = ToolRegistry("1.3" if health_repository is not None else "1.1", tools)
     provider = _build_model_provider(settings)
     orchestrator = ConversationOrchestrator(
         provider,
@@ -188,6 +228,9 @@ def build_chat_orchestrator(
         InMemoryConversationStore(),
         system_instruction=SYSTEM_INSTRUCTION,
         direct_responder=_respond_without_model,
+        direct_tool_selector=select_explicit_health_query
+        if health_repository is not None
+        else None,
         conversation_ender=should_end_conversation,
         usage_limiter=InMemoryDailyUsageLimiter(
             settings.chat_daily_request_limit,
@@ -242,6 +285,13 @@ def main() -> int:
             args.users_directory,
             activity_service=activity_service,
             activity_periods=activity_periods,
+            health_repository=(
+                FirestoreHealthReadRepository(
+                    firestore_client, timeout_seconds=settings.firestore_timeout_seconds
+                )
+                if firestore_client is not None
+                else None
+            ),
         )
     except (GoogleAuthError, OSError, ValueError) as error:
         if firestore_client is not None:
@@ -254,7 +304,7 @@ def main() -> int:
     try:
         if args.question:
             outcome = _run_turn(orchestrator, principal, conversation_id, args.question)
-            return 0 if outcome == 2 else outcome
+            return {2: 0, QUOTA_EXHAUSTED: 1}.get(outcome, outcome)
         print("Dappy Dogs profile chat ready. Type 'exit' to finish.")
         while True:
             question = input("> ").strip()
@@ -262,9 +312,7 @@ def main() -> int:
                 return 0
             if question:
                 outcome = _run_turn(orchestrator, principal, conversation_id, question)
-                if outcome == 1:
-                    return 1
-                if outcome == 2:
+                if outcome in (2, QUOTA_EXHAUSTED):
                     return 0
     finally:
         provider.close()
@@ -293,8 +341,8 @@ def _run_turn(
         print("The question exceeded a conversation safety limit.")
         return 1
     except ConversationQuotaExceededError:
-        print("The daily conversation limit has been reached.")
-        return 1
+        print("Has alcanzado el límite diario de consultas. Podrás continuar mañana.")
+        return QUOTA_EXHAUSTED
     print(result.content)
     return 2 if result.should_end else 0
 

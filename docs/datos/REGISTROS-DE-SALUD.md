@@ -12,14 +12,15 @@ Users/{uid}/healthRecords/{recordId}
 
 El propietario se obtiene siempre de la identidad autenticada. Ni el modelo ni el cliente pueden elegir otro `uid`.
 
-## Contrato común de la versión 1
+## Contrato común de la versión 2
 
 | Campo | Tipo | Obligatorio | Regla |
 |---|---|---:|---|
 | `recordId` | cadena | Sí | Identificador estable; coincide con el documento. |
 | `ownerUid` | cadena | Sí | Usuario propietario obtenido del principal autenticado. |
 | `recordType` | enum | Sí | `vaccination`, `deworming`, `medication` o `appointment`. |
-| `schemaVersion` | entero | Sí | Valor cerrado `1`. |
+| `schemaVersion` | entero | Sí | Valor cerrado `2`. |
+| `petId` | cadena | Sí | Clave provisional derivada del nombre normalizado de la mascota dentro de la cuenta propietaria. |
 | `origin` | enum | Sí | `chatbot`, `mobile_app` o `system`. |
 | `idempotencyKey` | cadena | Sí | Clave estable para evitar duplicados en la confirmación. |
 | `createdAt` | timestamp | Sí | Instante gestionado por el servidor. |
@@ -66,7 +67,7 @@ El veterinario incluye nombre, apellidos, tipo de acreditación y número profes
 | `endDate` | fecha civil | No |
 | `veterinarian` | objeto | No |
 
-La versión 1 no añade dosis, diagnósticos ni instrucciones clínicas no acordadas. `endDate` no puede ser anterior a `startDate`.
+El contrato no añade dosis, diagnósticos ni instrucciones clínicas no acordadas. `endDate` no puede ser anterior a `startDate`.
 
 ## Cita veterinaria
 
@@ -76,13 +77,13 @@ La versión 1 no añade dosis, diagnósticos ni instrucciones clínicas no acord
 | `scheduledAt` | timestamp | Sí |
 | `veterinarian` | objeto | No |
 
-## Asociación futura a mascotas
+## Asociación a mascotas
 
-La versión 1 pertenece al usuario y mantiene el alcance actual de una única mascota efectiva por cuenta. No incorpora un identificador especulativo ni duplica el perfil heredado. El soporte real para varias mascotas requerirá una nueva versión de esquema que introduzca una referencia estable y una migración explícita.
+Cada registro pertenece a la cuenta autorizada mediante `ownerUid` y se vincula provisionalmente a la mascota mediante `petId`. El servicio deriva esa clave de `dogName` en el perfil autorizado, homogeneizando mayúsculas, tildes y espacios. Un cambio de nombre que modifique la clave deja fuera de las consultas los registros con el nombre anterior. Si el mismo nombre normalizado coincide con varias mascotas, el servicio rechaza la selección por nombre. Esta clave no distingue la reutilización del mismo nombre en una misma cuenta.
 
 ## Consultas e índices
 
-La configuración versionada incluye índices para:
+La configuración versionada incluye índices con filtro por mascota y tipo para:
 
 - Tipo y fecha de aplicación.
 - Tipo y próxima fecha.
@@ -91,6 +92,12 @@ La configuración versionada incluye índices para:
 - Paginación estable mediante el identificador documental.
 
 Las consultas se ejecutan siempre dentro de `Users/{uid}/healthRecords`; no se realiza un escaneo global para localizar registros de un usuario.
+
+El chat puede listar vacunaciones, desparasitaciones, medicaciones y citas por mascota y tipo. Si el usuario indica un nombre, el servicio lo contrasta con su perfil autorizado. Si omite el nombre y hay varias mascotas, el chat pregunta cuál debe consultar. Puede consultar próximas aplicaciones de vacunas y desparasitaciones desde el día actual en la zona horaria configurada, y próximas citas desde el instante actual. Las fechas civiles se muestran sin conversión y las horas de las citas se muestran en UTC.
+
+La respuesta indica la mascota asociada y muestra los datos y fechas registrados. El repositorio pagina por fecha e identificador y valida la cuenta, la mascota y la versión de cada registro recuperado. El modelo puede pedir una consulta por nombre y la aplicación resuelve la identidad. Los datos devueltos se renderizan en la aplicación y quedan fuera del historial remitido al modelo.
+
+La baja de cuentas y el borrado en cascada pertenecen al ciclo de vida de cuentas del producto. La consulta de salud es de solo lectura.
 
 ## Reglas y escrituras
 
@@ -110,7 +117,7 @@ Esta limitación no afecta al contrato de dominio ni a las pruebas locales y no 
 
 ## Evolución
 
-Un lector de la versión 1 rechaza versiones desconocidas para evitar interpretaciones parciales. Una evolución compatible requiere:
+Las consultas usan el contrato de la versión 2. La versión 1 carece de `petId` y sus registros no se atribuyen automáticamente a ninguna mascota. Una evolución compatible requiere:
 
 1. Definir un contrato nuevo con versión incrementada.
 2. Mantener el lector anterior mientras existan documentos de esa versión.

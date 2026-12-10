@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal, cast
+from unicodedata import combining, normalize
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
@@ -42,14 +43,31 @@ class Veterinarian(_HealthModel):
     professional_credential: str = Field(min_length=1, max_length=64)
 
 
+def pet_id_from_name(name: str) -> str:
+    normalized = normalize("NFKD", normalize("NFKD", name).casefold())
+    without_accents = "".join(character for character in normalized if not combining(character))
+    value = " ".join(without_accents.split())
+    if not 1 <= len(value) <= 128 or not any(character.isalnum() for character in value):
+        raise ValueError("Invalid pet name")
+    return value
+
+
 class HealthRecordBase(_HealthModel):
     record_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     owner_uid: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
-    schema_version: Literal[1]
+    pet_id: str = Field(min_length=1, max_length=128)
+    schema_version: Literal[2]
     origin: HealthRecordOrigin
     idempotency_key: str = Field(min_length=16, max_length=128, pattern=r"^[A-Za-z0-9:_-]+$")
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("pet_id")
+    @classmethod
+    def require_normalized_pet_name(cls, value: str) -> str:
+        if pet_id_from_name(value) != value:
+            raise ValueError("petId must be a normalized pet name")
+        return value
 
     @field_validator("created_at", "updated_at", mode="before")
     @classmethod
@@ -155,12 +173,15 @@ def validate_health_record(
     *,
     expected_owner_uid: str | None = None,
     expected_record_id: str | None = None,
+    expected_pet_id: str | None = None,
 ) -> HealthRecord:
     record = _HEALTH_RECORD_ADAPTER.validate_python(document)
     if expected_owner_uid is not None and record.owner_uid != expected_owner_uid:
         raise ValueError("health record owner does not match the authenticated principal")
     if expected_record_id is not None and record.record_id != expected_record_id:
         raise ValueError("health record id does not match the document id")
+    if expected_pet_id is not None and record.pet_id != expected_pet_id:
+        raise ValueError("health record pet does not match the authorized pet")
     return record
 
 

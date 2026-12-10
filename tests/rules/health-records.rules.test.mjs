@@ -40,7 +40,8 @@ async function seedRecord(uid = "owner-user", recordId = "health_01") {
       ownerUid: uid,
       recordId,
       recordType: "vaccination",
-      schemaVersion: 1,
+      schemaVersion: 2,
+      petId: "dappy",
     });
   });
 }
@@ -91,7 +92,8 @@ describe("reglas de healthRecords", () => {
         ownerUid: "owner-user",
         recordId: "health_02",
         recordType: "vaccination",
-        schemaVersion: 1,
+        schemaVersion: 2,
+        petId: "dappy",
       }),
     );
     await assertFails(

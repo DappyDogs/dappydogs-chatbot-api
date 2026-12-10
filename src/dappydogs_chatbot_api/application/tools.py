@@ -19,6 +19,9 @@ class ToolArguments(BaseModel):
 class ToolResult:
     payload: Mapping[str, Any]
     final_response: str | None = None
+    history_summary: str | None = None
+    pet_name: str | None = None
+    pet_name_only: bool = False
 
     def __post_init__(self) -> None:
         if self.final_response is not None and not self.final_response.strip():
@@ -60,6 +63,9 @@ class PreparedToolCall:
 class ExecutedToolResult:
     content: str
     final_response: str | None
+    history_summary: str | None = None
+    pet_name: str | None = None
+    pet_name_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,4 +146,10 @@ class ToolRegistry:
             and len(final_response.encode("utf-8")) > self._max_result_bytes
         ):
             raise InvalidToolResultError
-        return ExecutedToolResult(content=serialized, final_response=final_response)
+        return ExecutedToolResult(
+            content=serialized,
+            final_response=final_response,
+            history_summary=output.history_summary if isinstance(output, ToolResult) else None,
+            pet_name=output.pet_name if isinstance(output, ToolResult) else None,
+            pet_name_only=isinstance(output, ToolResult) and output.pet_name_only,
+        )
