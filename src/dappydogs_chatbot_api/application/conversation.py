@@ -1,11 +1,19 @@
 from collections import deque
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from threading import RLock
 from typing import Protocol
 
-from dappydogs_chatbot_api.application.pending_health import ProposalReview, acknowledges_proposal
+from dappydogs_chatbot_api.application.confirm_health import ConfirmHealth, ConfirmHealthCommand
+from dappydogs_chatbot_api.application.health_proposal_tool import continue_appointment_date
+from dappydogs_chatbot_api.application.pending_health import (
+    ProposalError,
+    ProposalErrorCode,
+    ProposalReview,
+    acknowledges_proposal,
+    explicitly_confirms_proposal,
+)
 from dappydogs_chatbot_api.application.safety import (
     OUT_OF_SCOPE_RESPONSE,
     VeterinarySafetyPolicy,
@@ -147,6 +155,7 @@ class ConversationOrchestrator:
         *,
         system_instruction: str,
         direct_responder: Callable[[str], str | None] | None = None,
+        health_confirmer: ConfirmHealth | None = None,
         direct_tool_selector: Callable[[str], ToolCall | None] | None = None,
         conversation_ender: Callable[[str], bool] | None = None,
         safety_policy: VeterinarySafetyPolicy | None = None,
@@ -176,6 +185,7 @@ class ConversationOrchestrator:
         self._store = store
         self._system_instruction = system_instruction
         self._direct_responder = direct_responder
+        self._health_confirmer = health_confirmer
         self._direct_tool_selector = direct_tool_selector
         self._conversation_ender = conversation_ender or (lambda message: False)
         self._safety_policy = safety_policy or VeterinarySafetyPolicy()
@@ -211,8 +221,16 @@ class ConversationOrchestrator:
             content = (
                 "Gracias por revisar los datos. Esta versión del chat aún no puede guardarlos."
             )
+            references = history[-2].proposal_refs
+            if self._health_confirmer is not None:
+                content = self._confirm_health_turn(principal, turn, references)
             history.append(
-                ConversationMessage(MessageRole.ASSISTANT, content, proposal_review_shown=True)
+                ConversationMessage(
+                    MessageRole.ASSISTANT,
+                    content,
+                    proposal_review_shown=True,
+                    proposal_refs=references,
+                )
             )
             self._store.save(principal, turn.conversation_id, history)
             return ConversationResult(content)
@@ -231,7 +249,7 @@ class ConversationOrchestrator:
         self._event_recorder(ConversationEvent.QUOTA_CONSUMED)
         provider_messages = [
             ConversationMessage(MessageRole.SYSTEM, self._system_instruction),
-            *history,
+            *(replace(message, pending_follow_up=None, proposal_refs=()) for message in history),
         ]
 
         tool_rounds = 0
@@ -240,6 +258,10 @@ class ConversationOrchestrator:
             if self._direct_tool_selector is not None
             else None
         )
+        if direct_call is None and len(history) >= 2:
+            direct_call = continue_appointment_date(
+                turn.user_message, history[-2].pending_follow_up
+            )
         while True:
             try:
                 if direct_call is not None:
@@ -344,12 +366,51 @@ class ConversationOrchestrator:
                     for result, _ in visible_results
                     if safety_response is None and result.proposal is not None
                 )
+                follow_ups = tuple(
+                    result.pending_follow_up
+                    for result, _ in visible_results
+                    if safety_response is None and result.pending_follow_up is not None
+                )
                 history.append(
                     ConversationMessage(
                         MessageRole.ASSISTANT,
                         history_content,
                         proposal_review_shown=bool(proposals),
+                        proposal_refs=tuple(
+                            (item.operation_id, item.version) for item in proposals
+                        ),
+                        pending_follow_up=follow_ups[0] if len(follow_ups) == 1 else None,
                     )
                 )
                 self._store.save(principal, turn.conversation_id, history)
                 return ConversationResult(content, proposals=proposals)
+
+    def _confirm_health_turn(
+        self,
+        principal: AuthenticatedPrincipal,
+        turn: ConversationTurn,
+        references: tuple[tuple[str, int], ...],
+    ) -> str:
+        if not explicitly_confirms_proposal(turn.user_message):
+            return "Si quieres guardar la propuesta, escribe «Confirmo»."
+        if len(references) != 1:
+            return "Para guardar un registro, revisa y confirma una sola propuesta cada vez."
+        confirmer = self._health_confirmer
+        if confirmer is None:
+            raise RuntimeError("Missing health confirmation service")
+        operation_id, version = references[0]
+        command = ConfirmHealthCommand(
+            operation_id=operation_id,
+            conversation_id=turn.conversation_id,
+            version=version,
+            idempotency_key=f"chat:{operation_id}",
+        )
+        try:
+            confirmation = confirmer.confirm(principal, command)
+        except ProposalError as error:
+            if error.code is ProposalErrorCode.SOURCE_UNAVAILABLE:
+                return "No he podido verificar el guardado. Puedes escribir «Confirmo» otra vez."
+            return "Esta propuesta ya no se puede guardar. Vuelve a preparar y revisar los datos."
+        if confirmation.replayed:
+            return "El registro ya estaba guardado."
+        return "He guardado el registro."

@@ -36,6 +36,8 @@ class ConversationMessage:
     tool_name: str | None = None
     tool_calls: tuple[ToolCall, ...] = ()
     proposal_review_shown: bool = False
+    proposal_refs: tuple[tuple[str, int], ...] = ()
+    pending_follow_up: ToolCall | None = None
 
     def __post_init__(self) -> None:
         if not self.content.strip() and not self.tool_calls:

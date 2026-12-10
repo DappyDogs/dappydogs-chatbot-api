@@ -121,15 +121,17 @@ La aplicación puede construir una propuesta de alta a partir de campos extraíd
 
 La propuesta queda ligada a la cuenta y a la conversación. La edición sustituye los campos del formulario por un conjunto completo, incrementa la versión y conserva el vencimiento original. Una edición inválida no altera la propuesta. Cancelar o caducar impide que se pueda confirmar. La verificación previa a la confirmación usa el contenido revisado y exige la versión vigente.
 
-La implementación actual conserva propuestas en memoria, durante 15 minutos por defecto. Retiene los estados terminales como máximo otro intervalo equivalente y limpia al crear nuevas propuestas o al ejecutar la limpieza explícita. Reiniciar el proceso descarta ese almacenamiento.
+La implementación en memoria conserva propuestas durante 15 minutos por defecto y retiene los estados terminales como máximo otro intervalo equivalente. El chat del emulador usa el adaptador de Firestore para conservar la propuesta y habilitar la confirmación.
 
-Para el almacenamiento duradero se ha definido un documento por operación, identificado por la clave opaca, con `schemaVersion`, `ownerUid`, `conversationId`, `version`, `state`, `createdAt`, `updatedAt`, `expiresAt`, `purgeAt` y un objeto `record` con los campos fijos del contrato. Los instantes de auditoría y caducidad serán timestamps calculados por el servidor. El acceso a los documentos quedará reservado al servicio. La fecha de vencimiento se verifica durante la operación aunque el borrado físico por TTL llegue más tarde.
+El adaptador de Firestore usa un documento por operación, identificado por la clave opaca. Guarda `schemaVersion`, `ownerUid`, `conversationId`, `version`, `state`, `createdAt`, `updatedAt`, `expiresAt`, `purgeAt`, el nombre de la mascota y un objeto `record` con los campos del contrato. El servidor calcula la expiración y el adaptador fija `purgeAt` para limpiar propuestas y comprobantes tras su periodo de retención. La política TTL debe configurarse al desplegar el adaptador. La confirmación comprueba el vencimiento independientemente de la limpieza.
 
 El chat acepta peticiones de alta para preparar una propuesta. Si faltan campos obligatorios, pregunta por ellos. Cuando los datos pasan la validación, muestra la mascota y los campos para revisión y devuelve una propuesta estructurada con su identificador opaco, versión y vencimiento. El identificador se entrega al consumidor mediante el resultado de aplicación y queda fuera del texto del chat. La edición validada está disponible en el servicio de propuestas.
 
 Para las citas, el formulario recoge fecha y hora por separado y usa la hora peninsular española (`Europe/Madrid`). La vista previa muestra la hora local y el borrador conserva el instante en UTC. Si la hora es ambigua o inexistente por un cambio de hora, se pide al usuario que indique otra.
 
-La confirmación definitiva deberá verificar y consumir la propuesta dentro de la misma transacción que guarda el registro. La tarjeta móvil y la confirmación definitiva quedan pendientes de integración.
+La confirmación crea el registro, crea un comprobante y marca la propuesta como consumida en una sola escritura por lotes, condicionada a que la propuesta conserve su última marca de actualización. El registro usa timestamps de Firestore para auditoría. Un reintento equivalente devuelve el mismo identificador. La reutilización de una clave para otra propuesta o una versión incorrecta se rechaza.
+
+El endpoint `POST /v1/health-records/confirm` se habilita al configurar el servicio de confirmación. Requiere Firebase Auth y App Check. El cuerpo admite únicamente `conversation_id`, `operation_id`, `version` e `idempotency_key`. La composición desplegada y la integración móvil siguen pendientes.
 
 ## Evolución
 

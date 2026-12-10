@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from re import fullmatch
 from threading import RLock
-from typing import Literal
+from typing import Literal, Protocol
 from unicodedata import combining, normalize
 from uuid import uuid4
 
@@ -39,17 +39,30 @@ _SERVER_FIELDS = frozenset(
 )
 
 
-def acknowledges_proposal(message: str) -> bool:
+def _normalized_approval(message: str) -> str:
     normalized = "".join(
         character for character in normalize("NFKD", message.casefold()) if not combining(character)
     )
-    normalized = " ".join(normalized.strip(" ¡!¿?.,").split())
+    return " ".join(normalized.strip(" ¡!¿?.,").split())
+
+
+def explicitly_confirms_proposal(message: str) -> bool:
+    return (
+        fullmatch(
+            r"(?:si[ ,]+)?(?:confirmo|guardalo|guarda la cita|guarda el registro)",
+            _normalized_approval(message),
+        )
+        is not None
+    )
+
+
+def acknowledges_proposal(message: str) -> bool:
     return (
         fullmatch(
             r"(?:si[ ,]+)?(?:son correctos|los datos son correctos|es correcto|"
             r"(?:todo )?esta (?:bien|correcto)|correcto|de acuerdo|confirmo|"
             r"(?:si[ ,]+)?(?:guardalo|guarda la cita|guarda el registro)|si)",
-            normalized,
+            _normalized_approval(message),
         )
         is not None
     )
@@ -80,6 +93,8 @@ class ProposalErrorCode(StrEnum):
     PET_SELECTION_REQUIRED = "pet_selection_required"
     PET_SOURCE_UNAVAILABLE = "pet_source_unavailable"
     CAPACITY_REACHED = "capacity_reached"
+    IDEMPOTENCY_CONFLICT = "idempotency_conflict"
+    SOURCE_UNAVAILABLE = "source_unavailable"
 
 
 class ProposalError(Exception):
@@ -112,6 +127,16 @@ class ProposalReview:
     fields: Mapping[str, object]
 
 
+class PendingHealthStore(Protocol):
+    def create(self, operation: PendingHealthOperation) -> None: ...
+
+    def get(self, owner_uid: str, operation_id: str) -> PendingHealthOperation | None: ...
+
+    def replace(
+        self, previous: PendingHealthOperation, updated: PendingHealthOperation
+    ) -> None: ...
+
+
 class PendingHealthOperations:
     """Process-local proposal storage. Final writes require a transactional adapter."""
 
@@ -122,6 +147,7 @@ class PendingHealthOperations:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         ttl: timedelta = timedelta(minutes=15),
         capacity: int = 1024,
+        store: PendingHealthStore | None = None,
     ) -> None:
         if ttl <= timedelta(0) or capacity < 1:
             raise ValueError("Invalid pending operations storage configuration")
@@ -129,6 +155,7 @@ class PendingHealthOperations:
         self._clock = clock
         self._ttl = ttl
         self._capacity = capacity
+        self._store = store
         self._operations: dict[str, PendingHealthOperation] = {}
         self._lock = RLock()
 
@@ -159,7 +186,10 @@ class PendingHealthOperations:
                 self._record(draft.fields, principal.uid, pet_id, operation_id, now, now),
                 pet_name,
             )
-            self._operations[operation_id] = operation
+            if self._store is None:
+                self._operations[operation_id] = operation
+            else:
+                self._store.create(operation)
             return operation
 
     def get(
@@ -194,7 +224,7 @@ class PendingHealthOperations:
             edited = replace(
                 operation, version=operation.version + 1, updated_at=now, record=record
             )
-            self._operations[operation_id] = edited
+            self._replace(operation, edited)
             return edited
 
     def cancel(
@@ -210,7 +240,7 @@ class PendingHealthOperations:
                 principal, conversation_id, operation_id, expected_version, now
             )
             cancelled = replace(operation, state=ProposalState.CANCELLED, updated_at=now)
-            self._operations[operation_id] = cancelled
+            self._replace(operation, cancelled)
             return cancelled
 
     def for_confirmation(
@@ -248,7 +278,11 @@ class PendingHealthOperations:
         operation_id: str,
         now: datetime,
     ) -> PendingHealthOperation:
-        operation = self._operations.get(operation_id)
+        operation = (
+            self._operations.get(operation_id)
+            if self._store is None
+            else self._store.get(principal.uid, operation_id)
+        )
         if (
             operation is None
             or operation.owner_uid != principal.uid
@@ -256,12 +290,20 @@ class PendingHealthOperations:
         ):
             raise ProposalError(ProposalErrorCode.NOT_FOUND)
         if now >= operation.expires_at + self._ttl:
-            del self._operations[operation_id]
+            if self._store is None:
+                del self._operations[operation_id]
             raise ProposalError(ProposalErrorCode.NOT_FOUND)
         if operation.state is ProposalState.PENDING and now >= operation.expires_at:
             operation = replace(operation, state=ProposalState.EXPIRED, updated_at=now)
-            self._operations[operation_id] = operation
+            if self._store is None:
+                self._operations[operation_id] = operation
         return operation
+
+    def _replace(self, previous: PendingHealthOperation, updated: PendingHealthOperation) -> None:
+        if self._store is None:
+            self._operations[updated.operation_id] = updated
+        else:
+            self._store.replace(previous, updated)
 
     def _current(
         self,
