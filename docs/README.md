@@ -17,6 +17,7 @@ La documentación se organiza por responsabilidad. Cada documento distingue las 
 - [Catálogo general de consultas conversacionales](capacidades/CATALOGO-DE-CONSULTAS.md): intenciones disponibles y planificadas.
 - [Capacidad conversacional de perfil](capacidades/CAPACIDAD-DE-PERFIL.md): consultas de mascotas y perfil con respuestas fundamentadas.
 - [Capacidad de actividad y estadísticas de paseos](capacidades/CAPACIDAD-DE-ACTIVIDAD.md): cálculos disponibles y catálogo conversacional planificado.
+- [Capacidad de salud y cuidados](capacidades/CAPACIDAD-DE-SALUD.md): consultas por mascota y preparación de propuestas de alta.
 
 ## Datos
 

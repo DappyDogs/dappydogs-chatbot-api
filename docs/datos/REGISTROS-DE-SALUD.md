@@ -115,6 +115,22 @@ Por tanto, el despliegue permanece bloqueado hasta sustituir la autorización gl
 
 Esta limitación no afecta al contrato de dominio ni a las pruebas locales y no autoriza a sanear o modificar documentos existentes.
 
+## Propuestas de alta
+
+La aplicación puede construir una propuesta de alta a partir de campos extraídos y validarlos con el mismo contrato que usa el registro de salud. La cuenta y la mascota se resuelven en el servicio. El identificador de operación, la versión y los instantes de auditoría se generan en el servidor.
+
+La propuesta queda ligada a la cuenta y a la conversación. La edición sustituye los campos del formulario por un conjunto completo, incrementa la versión y conserva el vencimiento original. Una edición inválida no altera la propuesta. Cancelar o caducar impide que se pueda confirmar. La verificación previa a la confirmación usa el contenido revisado y exige la versión vigente.
+
+La implementación actual conserva propuestas en memoria, durante 15 minutos por defecto. Retiene los estados terminales como máximo otro intervalo equivalente y limpia al crear nuevas propuestas o al ejecutar la limpieza explícita. Reiniciar el proceso descarta ese almacenamiento.
+
+Para el almacenamiento duradero se ha definido un documento por operación, identificado por la clave opaca, con `schemaVersion`, `ownerUid`, `conversationId`, `version`, `state`, `createdAt`, `updatedAt`, `expiresAt`, `purgeAt` y un objeto `record` con los campos fijos del contrato. Los instantes de auditoría y caducidad serán timestamps calculados por el servidor. El acceso a los documentos quedará reservado al servicio. La fecha de vencimiento se verifica durante la operación aunque el borrado físico por TTL llegue más tarde.
+
+El chat acepta peticiones de alta para preparar una propuesta. Si faltan campos obligatorios, pregunta por ellos. Cuando los datos pasan la validación, muestra la mascota y los campos para revisión y devuelve una propuesta estructurada con su identificador opaco, versión y vencimiento. El identificador se entrega al consumidor mediante el resultado de aplicación y queda fuera del texto del chat. La edición validada está disponible en el servicio de propuestas.
+
+Para las citas, el formulario recoge fecha y hora por separado y usa la hora peninsular española (`Europe/Madrid`). La vista previa muestra la hora local y el borrador conserva el instante en UTC. Si la hora es ambigua o inexistente por un cambio de hora, se pide al usuario que indique otra.
+
+La confirmación definitiva deberá verificar y consumir la propuesta dentro de la misma transacción que guarda el registro. La tarjeta móvil y la confirmación definitiva quedan pendientes de integración.
+
 ## Evolución
 
 Las consultas usan el contrato de la versión 2. La versión 1 carece de `petId` y sus registros no se atribuyen automáticamente a ninguna mascota. Una evolución compatible requiere:
