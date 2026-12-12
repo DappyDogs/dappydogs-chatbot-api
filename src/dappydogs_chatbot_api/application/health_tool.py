@@ -14,7 +14,7 @@ from dappydogs_chatbot_api.application.tools import (
     ToolResult,
 )
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
-from dappydogs_chatbot_api.domain.conversation import ToolCall
+from dappydogs_chatbot_api.domain.conversation import HealthFlowContext, ToolCall
 from dappydogs_chatbot_api.domain.health import (
     AppointmentRecord,
     DewormingRecord,
@@ -185,6 +185,7 @@ def build_health_query_tool(
             {},
             "\n".join(lines),
             history_summary=f"Se mostraron registros de {label.lower()} de una mascota autorizada.",
+            health_flow=HealthFlowContext(arguments.record_type, "listed"),
             pet_name=pet_name,
         )
 

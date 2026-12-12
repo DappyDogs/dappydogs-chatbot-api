@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.14-blue.svg)
 ![Versión](https://img.shields.io/badge/Versión-0.1.0-informational)
 ![Tarea](https://img.shields.io/badge/Tarea-Chatbot%20de%20IA-ED4D6C)
-![Última actualización](https://img.shields.io/badge/Actualización-nov%202026-brightgreen)
+![Última actualización](https://img.shields.io/badge/Actualización-dic%202026-brightgreen)
 
 *Acceso conversacional al perfil, la actividad y los datos de cuidados de Dappy Dogs.*
 

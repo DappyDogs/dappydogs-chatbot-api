@@ -17,6 +17,7 @@ from dappydogs_chatbot_api.application.social import (
         ("bye!", "See you soon!"),
         ("Gracias, ¡hasta luego!", "¡Hasta pronto!"),
         ("Chao!", "¡Hasta pronto!"),
+        ("Perfecto, gracias! chao", "¡Hasta pronto!"),
     ],
 )
 def test_social_messages_receive_deterministic_responses(message: str, expected: str) -> None:

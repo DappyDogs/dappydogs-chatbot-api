@@ -91,7 +91,7 @@ Las solicitudes de diagnóstico, tratamiento, prescripción o recomendación de 
 
 ## Consultas generales fuera de alcance
 
-El chatbot no actúa como asistente generalista. Las preguntas que no correspondan con una capacidad registrada, como cálculos matemáticos, conocimiento general, programación o entretenimiento, reciben una respuesta fija de fuera de alcance. Esta respuesta orienta exclusivamente hacia el directorio y perfil de mascotas y hacia la actividad semanal o mensual actual o inmediatamente anterior, que son las capacidades disponibles. El prompt orienta la selección del modelo y el orquestador impide que una respuesta libre del proveedor amplíe las funciones disponibles.
+Las preguntas generales sobre matemáticas, programación o entretenimiento reciben una respuesta que orienta hacia las capacidades habilitadas en la sesión: perfil, paseos o registros de salud y citas. Las preguntas reconocidas como recuerdos de la conversación pueden responderse con el historial temporal. Las consultas sobre el estado actual de un registro pasan por las herramientas de lectura.
 
 ## Criterios para las variaciones
 
