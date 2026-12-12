@@ -73,6 +73,23 @@ class RouteRepositoryStub:
         return RoutePage(records=records, events=(), next_cursor=None)
 
 
+def test_activity_follow_up_carries_the_validated_period_and_metric() -> None:
+    provider = FakeProvider(
+        ToolCall(
+            "get_activity_summary",
+            {"period": "current_week", "metrics": ["total_distance"]},
+        )
+    )
+    chat = build_orchestrator(provider, RouteRepositoryStub())
+    principal = AuthenticatedPrincipal(uid="verified-user", app_id="test")
+    chat.execute(principal, ConversationTurn("test", "¿Qué distancia recorrí esta semana?"))
+    chat.execute(principal, ConversationTurn("test", "¿Y la anterior?"))
+    assert any(
+        "get_activity_summary (period=current_week; metrics=total_distance)" in message.content
+        for message in provider.requests[-1]
+    )
+
+
 def build_orchestrator(
     provider: FakeProvider, repository: RouteRepositoryStub
 ) -> ConversationOrchestrator:

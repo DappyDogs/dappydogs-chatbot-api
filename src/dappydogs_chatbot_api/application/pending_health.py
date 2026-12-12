@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from re import fullmatch
 from threading import RLock
@@ -46,22 +46,14 @@ def _normalized_approval(message: str) -> str:
     return " ".join(normalized.strip(" ¡!¿?.,").split())
 
 
-def explicitly_confirms_proposal(message: str) -> bool:
-    return (
-        fullmatch(
-            r"(?:si[ ,]+)?(?:confirmo|guardalo|guarda la cita|guarda el registro)",
-            _normalized_approval(message),
-        )
-        is not None
-    )
-
-
 def acknowledges_proposal(message: str) -> bool:
+    if "?" in message or "¿" in message:
+        return False
     return (
         fullmatch(
-            r"(?:si[ ,]+)?(?:son correctos|los datos son correctos|es correcto|"
-            r"(?:todo )?esta (?:bien|correcto)|correcto|de acuerdo|confirmo|"
-            r"(?:si[ ,]+)?(?:guardalo|guarda la cita|guarda el registro)|si)",
+            r"(?:si[ ,]+)?(?:son correctos|los (?:datos|cambios) (?:son correctos|estan bien)|"
+            r"es correcto|(?:todo )?esta (?:bien|correcto)|correcto|de acuerdo|ok|confirmo|"
+            r"guardalo|guarda la cita|guarda el registro|si)",
             _normalized_approval(message),
         )
         is not None
@@ -95,12 +87,21 @@ class ProposalErrorCode(StrEnum):
     CAPACITY_REACHED = "capacity_reached"
     IDEMPOTENCY_CONFLICT = "idempotency_conflict"
     SOURCE_UNAVAILABLE = "source_unavailable"
+    RECORD_CHANGED = "record_changed"
+    RECORD_SELECTION_REQUIRED = "record_selection_required"
 
 
 class ProposalError(Exception):
-    def __init__(self, code: ProposalErrorCode) -> None:
+    def __init__(self, code: ProposalErrorCode, *, choices: tuple[str, ...] = ()) -> None:
         self.code = code
+        self.choices = choices
         super().__init__(code.value)
+
+
+@dataclass(frozen=True, slots=True)
+class HealthUpdateTarget:
+    record: HealthRecord
+    revision: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +117,7 @@ class PendingHealthOperation:
     record: HealthRecord
     pet_name: str
     schema_version: Literal[1] = 1
+    target: HealthUpdateTarget | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +137,55 @@ class PendingHealthStore(Protocol):
     def replace(
         self, previous: PendingHealthOperation, updated: PendingHealthOperation
     ) -> None: ...
+
+
+class HealthUpdateSource(Protocol):
+    def find_target(
+        self,
+        owner_uid: str,
+        pet_id: str,
+        record_type: str,
+        label: str | None,
+        original_date: date | None,
+    ) -> HealthUpdateTarget: ...
+
+
+_IMMUTABLE_UPDATE_FIELDS = _SERVER_FIELDS | {"recordType", "record_type"}
+
+
+def apply_health_changes(record: HealthRecord, fields: Mapping[str, object]) -> HealthRecord:
+    document = record.model_dump(by_alias=True)
+    if (
+        not fields
+        or set(fields) - document.keys()
+        or not _IMMUTABLE_UPDATE_FIELDS.isdisjoint(fields)
+    ):
+        raise ProposalError(ProposalErrorCode.INVALID_RECORD)
+    changes = dict(fields)
+    veterinarian = changes.get("veterinarian")
+    if isinstance(veterinarian, Mapping) and isinstance(document.get("veterinarian"), Mapping):
+        changes["veterinarian"] = {**document["veterinarian"], **veterinarian}
+    try:
+        updated = validate_health_record(
+            {**document, **changes},
+            expected_owner_uid=record.owner_uid,
+            expected_record_id=record.record_id,
+            expected_pet_id=record.pet_id,
+        )
+    except ValueError as error:
+        raise ProposalError(ProposalErrorCode.INVALID_RECORD) from error
+    if updated == record:
+        raise ProposalError(ProposalErrorCode.INVALID_RECORD)
+    return updated
+
+
+def health_changes(before: HealthRecord, after: HealthRecord) -> dict[str, object]:
+    original = before.model_dump(by_alias=True)
+    return {
+        key: value
+        for key, value in after.model_dump(by_alias=True).items()
+        if value != original.get(key)
+    }
 
 
 class PendingHealthOperations:
@@ -198,6 +249,58 @@ class PendingHealthOperations:
         with self._lock:
             return self._get(principal, conversation_id, operation_id, self._now())
 
+    def select_update_target(
+        self,
+        principal: AuthenticatedPrincipal,
+        source: HealthUpdateSource,
+        record_type: str,
+        pet_name: str | None,
+        label: str | None,
+        original_date: date | None,
+    ) -> tuple[HealthUpdateTarget, str]:
+        pet_id, name = self._resolve_pet(principal, pet_name)
+        target = source.find_target(principal.uid, pet_id, record_type, label, original_date)
+        if target.record.owner_uid != principal.uid or target.record.pet_id != pet_id:
+            raise ProposalError(ProposalErrorCode.NOT_FOUND)
+        return target, name
+
+    def propose_update(
+        self,
+        principal: AuthenticatedPrincipal,
+        conversation_id: str,
+        target: HealthUpdateTarget,
+        pet_name: str,
+        fields: Mapping[str, object],
+    ) -> PendingHealthOperation:
+        if target.record.owner_uid != principal.uid:
+            raise ProposalError(ProposalErrorCode.NOT_FOUND)
+        if not fullmatch(r"[A-Za-z0-9_-]{1,128}", conversation_id):
+            raise ProposalError(ProposalErrorCode.INVALID_RECORD)
+        record = apply_health_changes(target.record, fields)
+        with self._lock:
+            self.prune()
+            if len(self._operations) >= self._capacity:
+                raise ProposalError(ProposalErrorCode.CAPACITY_REACHED)
+            now = self._now()
+            operation = PendingHealthOperation(
+                uuid4().hex,
+                principal.uid,
+                conversation_id,
+                1,
+                ProposalState.PENDING,
+                now,
+                now,
+                now + self._ttl,
+                record,
+                pet_name,
+                target=target,
+            )
+            if self._store is None:
+                self._operations[operation.operation_id] = operation
+            else:
+                self._store.create(operation)
+            return operation
+
     def edit(
         self,
         principal: AuthenticatedPrincipal,
@@ -211,13 +314,17 @@ class PendingHealthOperations:
             operation = self._current(
                 principal, conversation_id, operation_id, expected_version, now
             )
-            record = self._record(
-                fields,
-                principal.uid,
-                operation.record.pet_id,
-                operation_id,
-                operation.created_at,
-                now,
+            record = (
+                apply_health_changes(operation.target.record, fields)
+                if operation.target
+                else self._record(
+                    fields,
+                    principal.uid,
+                    operation.record.pet_id,
+                    operation_id,
+                    operation.created_at,
+                    now,
+                )
             )
             if record.record_type != operation.record.record_type:
                 raise ProposalError(ProposalErrorCode.INVALID_RECORD)

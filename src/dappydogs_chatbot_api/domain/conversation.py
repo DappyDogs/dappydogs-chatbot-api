@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
 
 class MessageRole(StrEnum):
@@ -10,6 +10,16 @@ class MessageRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
     TOOL = "tool"
+
+
+@dataclass(frozen=True, slots=True)
+class HealthFlowContext:
+    record_type: Literal["vaccination", "deworming", "medication", "appointment"]
+    stage: Literal[
+        "listed", "collect_create", "select_target", "describe_change", "supply_time", "review"
+    ]
+    choice_count: int = 0
+    missing_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +48,9 @@ class ConversationMessage:
     proposal_review_shown: bool = False
     proposal_refs: tuple[tuple[str, int], ...] = ()
     pending_follow_up: ToolCall | None = None
+    health_flow: HealthFlowContext | None = None
+    capability_hints: tuple[str, ...] = ()
+    review_summary: str | None = None
 
     def __post_init__(self) -> None:
         if not self.content.strip() and not self.tool_calls:

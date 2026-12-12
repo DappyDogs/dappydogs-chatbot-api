@@ -133,6 +133,8 @@ La confirmación crea el registro, crea un comprobante y marca la propuesta como
 
 El endpoint `POST /v1/health-records/confirm` se habilita al configurar el servicio de confirmación. Requiere Firebase Auth y App Check. El cuerpo admite únicamente `conversation_id`, `operation_id`, `version` e `idempotency_key`. La composición desplegada y la integración móvil siguen pendientes.
 
+Las propuestas de modificación guardan el registro original y su revisión de Firestore. Se combinan los cambios explícitos con el registro original y se revalida el resultado completo. La confirmación comprueba la revisión del registro mediante una precondición en el mismo lote que consume la propuesta y actualiza únicamente los campos confirmados y `updatedAt`. Se conservan el identificador, la fecha de creación y los demás metadatos de alta.
+
 ## Evolución
 
 Las consultas usan el contrato de la versión 2. La versión 1 carece de `petId` y sus registros no se atribuyen automáticamente a ninguna mascota. Una evolución compatible requiere:

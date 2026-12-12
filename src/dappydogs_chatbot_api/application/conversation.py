@@ -1,3 +1,5 @@
+import logging
+import re
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -6,13 +8,17 @@ from threading import RLock
 from typing import Protocol
 
 from dappydogs_chatbot_api.application.confirm_health import ConfirmHealth, ConfirmHealthCommand
-from dappydogs_chatbot_api.application.health_proposal_tool import continue_appointment_date
+from dappydogs_chatbot_api.application.health_proposal_tool import (
+    continue_appointment_date,
+    ground_health_update,
+    health_update_intent,
+    is_health_only_query,
+)
 from dappydogs_chatbot_api.application.pending_health import (
     ProposalError,
     ProposalErrorCode,
     ProposalReview,
     acknowledges_proposal,
-    explicitly_confirms_proposal,
 )
 from dappydogs_chatbot_api.application.safety import (
     OUT_OF_SCOPE_RESPONSE,
@@ -32,11 +38,53 @@ from dappydogs_chatbot_api.application.usage import (
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
 from dappydogs_chatbot_api.domain.conversation import (
     ConversationMessage,
+    HealthFlowContext,
     MessageRole,
     ModelResponse,
     ToolCall,
 )
 from dappydogs_chatbot_api.ports.model import ModelProvider, ModelProviderError
+
+_LOGGER = logging.getLogger(__name__)
+_SAVED = "He guardado el registro."
+_REPLAYED = "El registro ya estaba guardado."
+_RECALL = re.compile(
+    r"\b(?:qu[eé]|cu[aá]l|recu[eé]rdame)\b.{0,90}"
+    r"\b(?:hab[ií]a(?:mos)? (?:cambiado|modificado|corregido|guardado)|"
+    r"cambi[eé]|cambiamos|modifiqu[eé]|modificamos|correg[ií]|corregimos)\b",
+    re.IGNORECASE,
+)
+_REVIEW_PROMPT = (
+    "¿Quieres guardar esta propuesta? Puedes responder «Sí», «Los datos están bien» "
+    "o decirme qué quieres corregir."
+)
+
+
+def _health_context_message(flow: HealthFlowContext) -> ConversationMessage:
+    guidance = {
+        "listed": "The last reply listed records. A follow-up may refer to this category.",
+        "collect_create": "The user is supplying missing details for a new record. "
+        "Continue with propose_health_record if they answer the pending question.",
+        "select_target": "An update is waiting for the user to identify one existing record. "
+        "For a selection, call propose_health_update with the label/date the user gave. "
+        "Leave the target unset when the choice is unclear.",
+        "describe_change": "An existing record was selected. If the user is answering what "
+        "to change, call propose_health_update and extract only their requested changes. "
+        "The server retains the selected record, so omit the label unless they identify another.",
+        "supply_time": "The user was asked for a new appointment time. Extract a short time "
+        "reply as appointmentTime using propose_health_update. Preserve the date.",
+        "review": "The previous reply displayed a proposal. Approval is handled by the server. "
+        "Do not create a replacement proposal or claim that anything was saved.",
+    }[flow.stage]
+    fields = ", ".join(flow.missing_fields)
+    supplemental = (f" Options shown: {flow.choice_count}." if flow.choice_count else "") + (
+        f" Missing fields: {fields}." if fields else ""
+    )
+    return ConversationMessage(
+        MessageRole.SYSTEM,
+        f"Server conversation state: recordType={flow.record_type}, stage={flow.stage}. "
+        f"{guidance}{supplemental} If the user changes topic, use the appropriate other tool.",
+    )
 
 
 class ConversationError(Exception):
@@ -206,6 +254,7 @@ class ConversationOrchestrator:
         if len(turn.user_message) > self._max_user_message_chars:
             raise ConversationLimitError
         history = list(self._store.load(principal, turn.conversation_id))
+        previous = history[-1] if history else None
         history.append(ConversationMessage(MessageRole.USER, turn.user_message))
         safety_response = self._safety_policy.refusal_for_input(turn.user_message)
         if safety_response is not None:
@@ -224,12 +273,18 @@ class ConversationOrchestrator:
             references = history[-2].proposal_refs
             if self._health_confirmer is not None:
                 content = self._confirm_health_turn(principal, turn, references)
+            review_summary = history[-2].review_summary
+            history_content = content
+            if content in {_SAVED, _REPLAYED} and review_summary:
+                history_content += f" Resumen del cambio confirmado: {review_summary}"
             history.append(
                 ConversationMessage(
                     MessageRole.ASSISTANT,
-                    content,
+                    history_content,
                     proposal_review_shown=True,
                     proposal_refs=references,
+                    review_summary=review_summary,
+                    health_flow=previous.health_flow if previous is not None else None,
                 )
             )
             self._store.save(principal, turn.conversation_id, history)
@@ -249,8 +304,34 @@ class ConversationOrchestrator:
         self._event_recorder(ConversationEvent.QUOTA_CONSUMED)
         provider_messages = [
             ConversationMessage(MessageRole.SYSTEM, self._system_instruction),
-            *(replace(message, pending_follow_up=None, proposal_refs=()) for message in history),
+            *(
+                replace(
+                    message,
+                    pending_follow_up=None,
+                    proposal_refs=(),
+                    review_summary=None,
+                    health_flow=None,
+                    capability_hints=(),
+                )
+                for message in history
+            ),
         ]
+        if previous is not None and previous.health_flow is not None:
+            provider_messages.insert(1, _health_context_message(previous.health_flow))
+        recent_topics = [
+            " + ".join(message.capability_hints)
+            for message in history
+            if message.role is MessageRole.ASSISTANT and message.capability_hints
+        ][-3:]
+        if recent_topics:
+            provider_messages.insert(
+                1,
+                ConversationMessage(
+                    MessageRole.SYSTEM,
+                    "Recent tool topics, oldest first. Reuse details only when the user "
+                    "refers to them: " + " / ".join(recent_topics),
+                ),
+            )
 
         tool_rounds = 0
         direct_call = (
@@ -262,15 +343,68 @@ class ConversationOrchestrator:
             direct_call = continue_appointment_date(
                 turn.user_message, history[-2].pending_follow_up
             )
+        contracts = self._registry.model_contracts()
+        recall_only = (
+            direct_call is None
+            and bool(_RECALL.search(turn.user_message))
+            and not re.search(
+                r"\by\s+(?:dime|consulta|busca|mu[eé]strame|cu[aá]nt|qu[eé]|a qu[eé])",
+                turn.user_message,
+                re.IGNORECASE,
+            )
+        )
+        if recall_only:
+            contracts = ()
+            provider_messages.insert(
+                1,
+                ConversationMessage(
+                    MessageRole.SYSTEM,
+                    "This is conversation recall. Answer naturally using only prior turns. "
+                    "A server confirmation summary proves that the change was saved then, "
+                    "even if an earlier proposal preview said it was unsaved. "
+                    "Distinguish a proposal from a confirmed change. Say if the detail is "
+                    "missing. Do not assert the current state of any record.",
+                ),
+            )
+        pending_edit = history[-2].pending_follow_up if len(history) >= 2 else None
+        edit_type = (
+            health_update_intent(turn.user_message, history[-2] if len(history) >= 2 else None)
+            if direct_call is None
+            and any(tool.name == "propose_health_update" for tool in contracts)
+            else None
+        )
+        if edit_type is not None:
+            provider_messages.insert(
+                1,
+                ConversationMessage(
+                    MessageRole.SYSTEM,
+                    f"Use propose_health_update with recordType={edit_type} for this edit. "
+                    "Only extract stated changes and explicitly identified target details.",
+                ),
+            )
         while True:
             try:
                 if direct_call is not None:
                     response = ModelResponse(tool_calls=(direct_call,))
                     direct_call = None
                 else:
-                    response = self._provider.complete(
-                        provider_messages, self._registry.model_contracts()
-                    )
+                    response = self._provider.complete(provider_messages, contracts)
+                    if _LOGGER.isEnabledFor(logging.DEBUG):
+                        known_tools = {
+                            contract.name: contract.parameters.get("properties", {})
+                            for contract in contracts
+                        }
+                        _LOGGER.debug(
+                            "model_tool_selection=%s",
+                            [
+                                (
+                                    call.name,
+                                    sorted(call.arguments.keys() & known_tools[call.name].keys()),
+                                )
+                                for call in response.tool_calls
+                                if call.name in known_tools
+                            ],
+                        )
             except ModelProviderError as error:
                 raise ConversationProviderUnavailableError from error
 
@@ -290,10 +424,39 @@ class ConversationOrchestrator:
                     self._store.save(principal, turn.conversation_id, history)
                     return ConversationResult(safety_response)
 
-            if not response.tool_calls:
+            if edit_type is not None and (
+                not response.tool_calls
+                or all(call.name == "ask_clarification" for call in response.tool_calls)
+            ):
+                response = ModelResponse(
+                    tool_calls=(ToolCall("propose_health_update", {"recordType": edit_type}),)
+                )
+            tool_calls = () if recall_only else response.tool_calls
+            tool_calls = tuple(
+                ground_health_update(
+                    call
+                    if edit_type is None or call.arguments.get("recordType") == edit_type
+                    else ToolCall(call.name, {"recordType": edit_type}, call.call_id),
+                    turn.user_message,
+                    pending_edit,
+                )
+                if call.name == "propose_health_update"
+                else call
+                for call in tool_calls
+            )
+            if is_health_only_query(turn.user_message) and any(
+                call.name == "query_health_records" for call in tool_calls
+            ):
+                tool_calls = tuple(
+                    call
+                    for call in tool_calls
+                    if call.name
+                    not in {"get_activity_summary", "compare_activity", "get_walk_record"}
+                )
+            if not tool_calls:
                 if response.content is None:
                     raise ConversationProviderUnavailableError
-                if not self._allow_direct_model_responses and tool_rounds == 0:
+                if not self._allow_direct_model_responses and tool_rounds == 0 and not recall_only:
                     history.append(
                         ConversationMessage(MessageRole.ASSISTANT, self._out_of_scope_response)
                     )
@@ -310,7 +473,7 @@ class ConversationOrchestrator:
             try:
                 prepared_calls = tuple(
                     self._registry.prepare(call, conversation_id=turn.conversation_id)
-                    for call in response.tool_calls
+                    for call in tool_calls
                 )
             except ToolRegistryError as error:
                 raise ConversationToolRejectedError from error
@@ -318,11 +481,11 @@ class ConversationOrchestrator:
                 ConversationMessage(
                     MessageRole.ASSISTANT,
                     response.content or "",
-                    tool_calls=response.tool_calls,
+                    tool_calls=tool_calls,
                 )
             )
             executed_results = []
-            for call, prepared in zip(response.tool_calls, prepared_calls, strict=True):
+            for call, prepared in zip(tool_calls, prepared_calls, strict=True):
                 try:
                     result = self._registry.execute(principal, prepared)
                 except ToolExecutionError as error:
@@ -366,20 +529,48 @@ class ConversationOrchestrator:
                     for result, _ in visible_results
                     if safety_response is None and result.proposal is not None
                 )
+                if self._health_confirmer is not None and len(proposals) == 1:
+                    content = f"{content}\n\n{_REVIEW_PROMPT}"
+                    history_content = f"{history_content}\n\n{_REVIEW_PROMPT}"
                 follow_ups = tuple(
                     result.pending_follow_up
                     for result, _ in visible_results
                     if safety_response is None and result.pending_follow_up is not None
                 )
+                flows = {
+                    result.health_flow
+                    for result, _ in visible_results
+                    if safety_response is None and result.health_flow is not None
+                }
                 history.append(
                     ConversationMessage(
                         MessageRole.ASSISTANT,
                         history_content,
                         proposal_review_shown=bool(proposals),
+                        review_summary=(
+                            next(
+                                (
+                                    result.history_summary
+                                    for result, _ in visible_results
+                                    if result.proposal is not None
+                                ),
+                                None,
+                            )
+                            if len(proposals) == 1
+                            else None
+                        ),
                         proposal_refs=tuple(
                             (item.operation_id, item.version) for item in proposals
                         ),
                         pending_follow_up=follow_ups[0] if len(follow_ups) == 1 else None,
+                        health_flow=flows.pop() if len(flows) == 1 else None,
+                        capability_hints=tuple(
+                            dict.fromkeys(
+                                prepared.context_hint
+                                for prepared in prepared_calls
+                                if safety_response is None and prepared.context_hint is not None
+                            )
+                        ),
                     )
                 )
                 self._store.save(principal, turn.conversation_id, history)
@@ -391,8 +582,6 @@ class ConversationOrchestrator:
         turn: ConversationTurn,
         references: tuple[tuple[str, int], ...],
     ) -> str:
-        if not explicitly_confirms_proposal(turn.user_message):
-            return "Si quieres guardar la propuesta, escribe «Confirmo»."
         if len(references) != 1:
             return "Para guardar un registro, revisa y confirma una sola propuesta cada vez."
         confirmer = self._health_confirmer
@@ -410,7 +599,11 @@ class ConversationOrchestrator:
         except ProposalError as error:
             if error.code is ProposalErrorCode.SOURCE_UNAVAILABLE:
                 return "No he podido verificar el guardado. Puedes escribir «Confirmo» otra vez."
+            if error.code is ProposalErrorCode.RECORD_CHANGED:
+                return (
+                    "El registro cambió desde la revisión. Pide el cambio de nuevo para revisarlo."
+                )
             return "Esta propuesta ya no se puede guardar. Vuelve a preparar y revisar los datos."
         if confirmation.replayed:
-            return "El registro ya estaba guardado."
-        return "He guardado el registro."
+            return _REPLAYED
+        return _SAVED

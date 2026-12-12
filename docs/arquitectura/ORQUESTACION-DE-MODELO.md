@@ -40,6 +40,12 @@ La respuesta textual admite Markdown controlado generado por la aplicación. Las
 
 ## Contexto conversacional
 
+Las preguntas reconocidas como recuerdos de la conversación pueden responderse con el historial temporal, sin consultar Firestore. Tras un guardado verificado, el historial recoge el tipo de registro y los campos modificados, sin copiar el registro devuelto ni sus identificadores. Las consultas sobre el estado actual siguen usando las herramientas de lectura.
+
+Las instrucciones de estilo y comportamiento se mantienen en `application/chat_instructions.py`. El estilo pide un trato amable, directo y en el idioma del usuario. La aplicación también redacta los resultados deterministas y las aclaraciones para conservar los valores de la fuente y el mismo tono.
+
+Cada turno presenta las herramientas disponibles con sus esquemas y aporta el historial reciente. De las últimas consultas se conservan únicamente los rasgos útiles para orientar la siguiente selección, como el tipo de consulta, el periodo y la métrica. Los borradores de salud aportan el estado del flujo, como la selección del registro o el campo pendiente. Los identificadores internos y los datos de las propuestas se mantienen en la aplicación. La herramienta `ask_clarification` permite pedir un dato faltante mediante una pregunta definida por el servicio.
+
 El almacén inicial mantiene el contexto en memoria, separado por usuario autenticado e identificador de conversación. El historial conserva como máximo veinte mensajes y expira tras treinta minutos. Este almacenamiento es deliberadamente temporal: no proporciona recuperación entre reinicios ni constituye un registro clínico o una fuente de autorización.
 
 El turno limita el tamaño del mensaje y el número de rondas de tools. Los fallos del proveedor, las respuestas inválidas, las tools desconocidas, los argumentos adicionales y los límites excedidos se convierten en estados controlados sin ejecutar operaciones adicionales.

@@ -45,6 +45,7 @@ def should_end_conversation(message: str) -> bool:
 
 
 def _farewell(normalized: str) -> str | None:
+    normalized = normalized.removeprefix("perfecto ")
     if normalized in _FAREWELLS:
         return normalized
     for thanks in _THANKS:

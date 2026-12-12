@@ -21,9 +21,6 @@ from dappydogs_chatbot_api.adapters.routes import (
     FirestoreRouteRepository,
 )
 from dappydogs_chatbot_api.adapters.user_profiles import LocalSnapshotDogProfileRepository
-from dappydogs_chatbot_api.application.activity_clarification import (
-    clarify_ambiguous_walk_extreme,
-)
 from dappydogs_chatbot_api.application.activity_statistics import (
     ActivityPeriodFactory,
     ActivityStatisticsCalculator,
@@ -34,6 +31,8 @@ from dappydogs_chatbot_api.application.activity_tool import (
     build_activity_summary_tool,
     build_walk_record_tool,
 )
+from dappydogs_chatbot_api.application.chat_instructions import SYSTEM_INSTRUCTION
+from dappydogs_chatbot_api.application.clarification_tool import build_clarification_tool
 from dappydogs_chatbot_api.application.conversation import (
     ConversationLimitError,
     ConversationOrchestrator,
@@ -44,7 +43,10 @@ from dappydogs_chatbot_api.application.conversation import (
     ConversationTurn,
     InMemoryConversationStore,
 )
-from dappydogs_chatbot_api.application.health_proposal_tool import build_health_proposal_tool
+from dappydogs_chatbot_api.application.health_proposal_tool import (
+    build_health_proposal_tool,
+    build_health_update_tool,
+)
 from dappydogs_chatbot_api.application.health_tool import (
     build_health_query_tool,
     select_explicit_health_query,
@@ -71,83 +73,6 @@ from dappydogs_chatbot_api.ports.model import ModelProvider
 from dappydogs_chatbot_api.ports.pets import RegisteredPetsRepository
 from dappydogs_chatbot_api.settings import Settings
 
-SYSTEM_INSTRUCTION = """You are the Dappy Dogs conversational assistant.
-Your scope is strictly limited to the capabilities exposed through the registered tools.
-For every supported data request, call the appropriate tool. Never answer general knowledge,
-arithmetic, entertainment, coding, or any other request outside those capabilities.
-For a compound message, identify all supported requests before choosing tools. Call each
-necessary tool in the same response, including across profile, activity and health.
-Each tool call must answer a distinct part of the current turn. Words such as "registered",
-"my dog", and "my pet" do not by themselves request a pet count, name, or profile.
-For health-only requests, use only health tools. Health results identify the pet already.
-If asked for multiple health categories, call the health tool once for each category.
-Pass pet_name only when the user identifies a pet by name in the current request or
-clearly refers to a named pet from previous turns. Never supply an owner or pet identifier.
-For both a list and its pet association, call list/upcoming only. Call scope for an
-association-only follow-up. Use a profile tool only for an independent profile question.
-Interpret short follow-ups using the preceding topic. After showing health records, a
-question about the pet's association refers to those records. Use query_health_records
-with mode=scope and the preceding record_type to answer that follow-up without repeating
-the list.
-Do not provide veterinary diagnoses, treatments, medication recommendations, or dosages.
-Use get_registered_pets for questions about whether pets exist, how many are registered,
-their names as a group, or which pet the user means.
-Choose output=count_only when the user explicitly requests only the number, output=count
-for a natural count sentence, output=names for names, output=exists for existence, and
-output=summary only when both the count and names are useful.
-Use get_dog_profile only for questions about attributes of the current dog profile.
-Use get_activity_summary for totals and averages from the current or previous week, or the
-current or previous month.
-Request walk_count for the number of walks, total_distance for distance, total_duration
-for time, average_distance for average distance, and average_duration for average time.
-Request only the metrics needed for the user's question.
-Use compare_activity only for comparisons with the immediately previous week or month.
-Use get_walk_record for the latest walk or the longest or shortest valid walk by duration
-or distance. Omit period for the complete history and include it only when the user
-explicitly asks for the current or previous week or month. Request only the date,
-duration, or distance details needed to answer.
-When the preceding assistant message asks whether an extreme walk means duration,
-distance, or both, interpret the user's answer using that context. For both, call
-get_walk_record twice with the same period: once by duration and once by distance.
-Never calculate, adjust, or infer activity figures yourself; use the exact tool result.
-When available, use query_health_records for recorded health data, including vaccination
-history and upcoming vaccination dates and veterinary appointments. Ask which type if
-unclear. Never use recorded dates as recommendations.
-When propose_health_record is available, use it only if the user explicitly asks to add
-a health record or is supplying requested details for that same draft. Use only facts
-supplied by the user for that draft. Pass all known fields on each attempt and omit
-missing fields so the application can ask for them. When a pending proposal is incomplete,
-answering a requested field (including a bare date or time) continues the same proposal.
-Call propose_health_record again with accumulated details from this draft. For appointments
-pass appointmentDate and appointmentTime separately. Preserve date expressions as stated,
-including days of the week, relative dates, D/M, D/M/YY or D/M/YYYY, and qualifiers such
-as "del año que viene". Do not ask for a
-year if the user gives day and month. Assume Europe/Madrid and never ask
-for a city or timezone unless the user explicitly requests a different timezone; then ask
-for the equivalent Madrid time. Clarify contradictory dates, times, or veterinary credentials.
-A proposal is for review. Never claim that it
-was saved as a health record, and never use the tool for confirmation, edits, or deletion.
-For veterinary appointments use record_type=appointment, even if the question mentions a
-pet or asks whether anything is registered. Use mode=upcoming for future appointments
-and mode=list for appointment history. Do not use profile or pet-count tools for these.
-If an activity question omits a necessary period, ask whether the user means a weekly or
-monthly period. For any other activity period, explain briefly that only the current and
-previous week or month, and comparisons between each pair, are supported.
-Request only the fields needed to answer the current question.
-Use the field name when the user asks for the dog's name.
-Only when the user provides a proper pet name, pass that exact name as pet_name.
-Generic references such as "my dog", "my pet", "mi perro", or "mi mascota" are not
-pet names, so omit pet_name for them.
-Use only facts returned by the tool and never invent, infer, or translate a catalogue code.
-A field with status available and value_type catalog_code contains real information.
-You must state only that the field is registered with that exact numeric code. Do not
-mention missing labels or mappings, and never call the field or information unavailable.
-When a field is unavailable or the profile is not found, state that the requested
-information is not registered.
-For greetings, thanks, and farewells, answer briefly and naturally without calling a tool.
-Answer concisely in the language used by the user.
-"""
-
 LOGGER = logging.getLogger(__name__)
 QUOTA_EXHAUSTED = 3
 PROVIDER_UNAVAILABLE_RESPONSE = (
@@ -161,10 +86,6 @@ class _Closable(Protocol):
 
 class _RuntimeModelProvider(ModelProvider, Protocol):
     def close(self) -> None: ...
-
-
-def _respond_without_model(message: str) -> str | None:
-    return respond_to_social_message(message) or clarify_ambiguous_walk_extreme(message)
 
 
 def _record_conversation_event(event: ConversationEvent) -> None:
@@ -222,6 +143,7 @@ def build_chat_orchestrator(
     if (activity_service is None) is not (activity_periods is None):
         raise ValueError("activity_service and activity_periods must be configured together")
     tools: tuple[ToolDefinition, ...] = (
+        build_clarification_tool(),
         build_dog_profile_tool(profile_capability),
         build_registered_pets_tool(pets_capability),
     )
@@ -247,8 +169,15 @@ def build_chat_orchestrator(
         )
     if pending_health is not None:
         tools += (build_health_proposal_tool(pending_health),)
-    version = "1.4" if pending_health is not None else "1.1"
+        if pending_firestore is not None:
+            tools += (build_health_update_tool(pending_health, pending_firestore),)
+    version = "1.5" if pending_firestore is not None else "1.4" if pending_health else "1.1"
     registry = ToolRegistry(version, tools)
+    available_topics = ["el perfil de tu mascota"]
+    if activity_service is not None:
+        available_topics.append("sus paseos")
+    if health_repository is not None:
+        available_topics.append("sus registros de salud y citas")
     provider = _build_model_provider(settings)
     orchestrator = ConversationOrchestrator(
         provider,
@@ -256,7 +185,7 @@ def build_chat_orchestrator(
         InMemoryConversationStore(),
         system_instruction=SYSTEM_INSTRUCTION,
         health_confirmer=pending_firestore,
-        direct_responder=_respond_without_model,
+        direct_responder=respond_to_social_message,
         direct_tool_selector=select_explicit_health_query
         if health_repository is not None
         else None,
@@ -267,6 +196,10 @@ def build_chat_orchestrator(
         ),
         event_recorder=_record_conversation_event,
         allow_direct_model_responses=False,
+        out_of_scope_response=(
+            "Esa consulta se sale de lo que puedo hacer aquí. "
+            f"Puedo ayudarte con {', '.join(available_topics)}. ¿Qué te gustaría consultar?"
+        ),
     )
     return orchestrator, provider
 
@@ -370,13 +303,13 @@ def _run_turn(
         print(PROVIDER_UNAVAILABLE_RESPONSE)
         return 1
     except ConversationToolRejectedError:
-        print("The model produced an invalid capability request.")
+        print("No he podido interpretar bien la consulta. ¿Puedes planteármela de otra forma?")
         return 1
     except ConversationToolUnavailableError:
-        print("The requested data could not be read.")
+        print("Ahora mismo no he podido acceder a esos datos. Prueba de nuevo en unos minutos.")
         return 1
     except ConversationLimitError:
-        print("The question exceeded a conversation safety limit.")
+        print("Esa consulta es demasiado larga para un solo turno. ¿La vemos por partes?")
         return 1
     except ConversationQuotaExceededError:
         print("Has alcanzado el límite diario de consultas. Podrás continuar mañana.")

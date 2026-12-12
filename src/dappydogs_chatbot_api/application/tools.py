@@ -1,6 +1,7 @@
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
@@ -8,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from dappydogs_chatbot_api.application.pending_health import ProposalReview
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
-from dappydogs_chatbot_api.domain.conversation import ToolCall
+from dappydogs_chatbot_api.domain.conversation import HealthFlowContext, ToolCall
 from dappydogs_chatbot_api.ports.model import ModelTool
 
 
@@ -25,6 +26,7 @@ class ToolResult:
     pet_name_only: bool = False
     proposal: ProposalReview | None = None
     pending_follow_up: ToolCall | None = None
+    health_flow: HealthFlowContext | None = None
 
     def __post_init__(self) -> None:
         if self.final_response is not None and not self.final_response.strip():
@@ -60,6 +62,7 @@ class ToolExecutionError(Exception):
 @dataclass(frozen=True, slots=True)
 class PreparedToolCall:
     execute: Callable[[AuthenticatedPrincipal], ToolOutput]
+    context_hint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +74,7 @@ class ExecutedToolResult:
     pet_name_only: bool = False
     proposal: ProposalReview | None = None
     pending_follow_up: ToolCall | None = None
+    health_flow: HealthFlowContext | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +102,49 @@ class RegisteredConversationTool[ArgumentsT: ToolArguments](_ToolContract[Argume
 
 
 type ToolDefinition = RegisteredTool[Any] | RegisteredConversationTool[Any]
+
+_CONTEXT_FIELDS = {
+    "get_registered_pets": ("output",),
+    "get_dog_profile": ("fields",),
+    "get_activity_summary": ("period", "metrics"),
+    "compare_activity": ("comparison",),
+    "get_walk_record": ("operation", "period", "details"),
+    "query_health_records": ("record_type", "mode"),
+    "ask_clarification": ("detail",),
+}
+_CONTEXT_LITERALS = {
+    "appointment",
+    "vaccination",
+    "deworming",
+    "medication",
+    "list",
+    "upcoming",
+    "scope",
+    "pet",
+    "profile_fact",
+    "activity_period",
+    "walk_criterion",
+    "health_category",
+    "health_record",
+    "health_change",
+}
+
+
+def _capability_hint(name: str, arguments: ToolArguments) -> str | None:
+    if name not in _CONTEXT_FIELDS:
+        return None
+    parts = []
+    for field in _CONTEXT_FIELDS[name]:
+        value = getattr(arguments, field, None)
+        if isinstance(value, StrEnum):
+            parts.append(f"{field}={value.value}")
+        elif isinstance(value, str) and value in _CONTEXT_LITERALS:
+            parts.append(f"{field}={value}")
+        elif (
+            isinstance(value, tuple) and value and all(isinstance(item, StrEnum) for item in value)
+        ):
+            parts.append(f"{field}={','.join(item.value for item in value)}")
+    return f"{name} ({'; '.join(parts)})" if parts else name
 
 
 class ToolRegistry:
@@ -142,9 +189,13 @@ class ToolRegistry:
             if conversation_id is None:
                 raise InvalidToolArgumentsError
             return PreparedToolCall(
-                execute=lambda principal: tool.handler(principal, validated, conversation_id)
+                execute=lambda principal: tool.handler(principal, validated, conversation_id),
+                context_hint=_capability_hint(call.name, validated),
             )
-        return PreparedToolCall(execute=lambda principal: tool.handler(principal, validated))
+        return PreparedToolCall(
+            execute=lambda principal: tool.handler(principal, validated),
+            context_hint=_capability_hint(call.name, validated),
+        )
 
     def execute(
         self, principal: AuthenticatedPrincipal, prepared: PreparedToolCall
@@ -177,4 +228,5 @@ class ToolRegistry:
             pet_name_only=isinstance(output, ToolResult) and output.pet_name_only,
             proposal=output.proposal if isinstance(output, ToolResult) else None,
             pending_follow_up=output.pending_follow_up if isinstance(output, ToolResult) else None,
+            health_flow=output.health_flow if isinstance(output, ToolResult) else None,
         )
