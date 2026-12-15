@@ -11,6 +11,7 @@ from google.auth.exceptions import GoogleAuthError
 from google.cloud.firestore import Client as FirestoreClient
 
 from dappydogs_chatbot_api.adapters.health_records import FirestoreHealthReadRepository
+from dappydogs_chatbot_api.adapters.metrics import FirestoreMetricsStore
 from dappydogs_chatbot_api.adapters.openai import OpenAIModelProvider
 from dappydogs_chatbot_api.adapters.pending_health import FirestorePendingHealthStore
 from dappydogs_chatbot_api.adapters.registered_pets import (
@@ -51,6 +52,11 @@ from dappydogs_chatbot_api.application.health_tool import (
     build_health_query_tool,
     select_explicit_health_query,
 )
+from dappydogs_chatbot_api.application.metrics import (
+    BufferedMetricsSink,
+    MetricsRecorder,
+    ModelIdentity,
+)
 from dappydogs_chatbot_api.application.pending_health import PendingHealthOperations
 from dappydogs_chatbot_api.application.pets import GetRegisteredPets
 from dappydogs_chatbot_api.application.pets_tool import build_registered_pets_tool
@@ -66,11 +72,13 @@ from dappydogs_chatbot_api.application.usage import (
     InMemoryDailyUsageLimiter,
 )
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
+from dappydogs_chatbot_api.normalization.profile_catalogs import MOBILE_PROFILE_CATALOGS
 from dappydogs_chatbot_api.normalization.routes import RouteNormalizer
-from dappydogs_chatbot_api.normalization.users import ProfileCatalogs, UserProfileNormalizer
+from dappydogs_chatbot_api.normalization.users import UserProfileNormalizer
 from dappydogs_chatbot_api.ports.health import HealthReadRepository
 from dappydogs_chatbot_api.ports.model import ModelProvider
 from dappydogs_chatbot_api.ports.pets import RegisteredPetsRepository
+from dappydogs_chatbot_api.ports.profile import DogProfileRepository
 from dappydogs_chatbot_api.settings import Settings
 
 LOGGER = logging.getLogger(__name__)
@@ -126,17 +134,25 @@ def _build_activity_runtime(
 
 def build_chat_orchestrator(
     settings: Settings,
-    users_directory: Path,
+    users_directory: Path | None = None,
     *,
+    profile_repository: DogProfileRepository | None = None,
     activity_service: ActivityStatisticsService | None = None,
     activity_periods: ActivityPeriodFactory | None = None,
     health_repository: HealthReadRepository | None = None,
     health_pets: RegisteredPetsRepository | None = None,
     pending_health: PendingHealthOperations | None = None,
     pending_firestore: FirestorePendingHealthStore | None = None,
+    metrics_recorder: MetricsRecorder | None = None,
+    external_confirmation: bool = False,
+    health_writes_enabled: bool = True,
 ) -> tuple[ConversationOrchestrator, _RuntimeModelProvider]:
-    normalizer = UserProfileNormalizer(ProfileCatalogs.unverified())
-    repository = LocalSnapshotDogProfileRepository(users_directory, normalizer)
+    if profile_repository is None:
+        if users_directory is None:
+            raise ValueError("A profile repository or snapshot directory is required")
+        normalizer = UserProfileNormalizer(MOBILE_PROFILE_CATALOGS)
+        profile_repository = LocalSnapshotDogProfileRepository(users_directory, normalizer)
+    repository = profile_repository
     profile_capability = GetDogProfile(repository)
     pet_profiles = EmbeddedProfileRegisteredPetsRepository(repository)
     pets_capability = GetRegisteredPets(pet_profiles)
@@ -162,7 +178,7 @@ def build_chat_orchestrator(
                 timezone=ZoneInfo(settings.activity_timezone),
             ),
         )
-    if health_repository is not None and pending_health is None:
+    if health_writes_enabled and health_repository is not None and pending_health is None:
         pending_health = PendingHealthOperations(
             health_pets if health_pets is not None else pet_profiles,
             store=pending_firestore,
@@ -185,6 +201,7 @@ def build_chat_orchestrator(
         InMemoryConversationStore(),
         system_instruction=SYSTEM_INSTRUCTION,
         health_confirmer=pending_firestore,
+        external_confirmation=external_confirmation,
         direct_responder=respond_to_social_message,
         direct_tool_selector=select_explicit_health_query
         if health_repository is not None
@@ -195,6 +212,7 @@ def build_chat_orchestrator(
             timezone=_quota_timezone(settings),
         ),
         event_recorder=_record_conversation_event,
+        metrics_recorder=metrics_recorder,
         allow_direct_model_responses=False,
         out_of_scope_response=(
             "Esa consulta se sale de lo que puedo hacer aquí. "
@@ -229,6 +247,9 @@ def parse_args() -> argparse.Namespace:
         help="Users document identifier. If omitted, it is requested interactively.",
     )
     parser.add_argument("--question", help="Run one question instead of interactive mode.")
+    parser.add_argument(
+        "--emulator-metrics", action="store_true", help="Record metrics in the local demo emulator."
+    )
     return parser.parse_args()
 
 
@@ -239,14 +260,33 @@ def main() -> int:
         print("A user document ID is required.")
         return 2
     firestore_client: FirestoreClient | None = None
+    metrics_buffer: BufferedMetricsSink | None = None
     try:
         settings = Settings()
+        if args.emulator_metrics and (
+            settings.firestore_project_id != "demo-dappydogs"
+            or os.environ.get("FIRESTORE_EMULATOR_HOST") != "127.0.0.1:8180"
+        ):
+            raise ValueError("Metrics CLI requires the demo-dappydogs emulator at 127.0.0.1:8180")
         activity_service, activity_periods, firestore_client = _build_activity_runtime(settings)
+        recorder = None
+        if args.emulator_metrics:
+            if firestore_client is None:
+                raise ValueError("Metrics CLI requires an initialized emulator client")
+            metrics_buffer = BufferedMetricsSink(
+                FirestoreMetricsStore(firestore_client, event_retention_days=7)
+            )
+            recorder = MetricsRecorder(
+                metrics_buffer,
+                subject_key=os.environ.get("CHATBOT_METRICS_KEY", "").encode(),
+                model_identity=ModelIdentity(provider="openai", model=settings.model_name),
+            )
         orchestrator, provider = build_chat_orchestrator(
             settings,
             args.users_directory,
             activity_service=activity_service,
             activity_periods=activity_periods,
+            metrics_recorder=recorder,
             pending_firestore=(
                 FirestorePendingHealthStore(
                     firestore_client, timeout_seconds=settings.firestore_timeout_seconds
@@ -265,6 +305,8 @@ def main() -> int:
             ),
         )
     except (GoogleAuthError, OSError, ValueError) as error:
+        if metrics_buffer is not None:
+            metrics_buffer.close()
         if firestore_client is not None:
             cast(_Closable, firestore_client).close()
         print(f"Chat configuration failed: {error}")
@@ -287,6 +329,8 @@ def main() -> int:
                     return 0
     finally:
         provider.close()
+        if metrics_buffer is not None:
+            metrics_buffer.close()
         if firestore_client is not None:
             cast(_Closable, firestore_client).close()
 

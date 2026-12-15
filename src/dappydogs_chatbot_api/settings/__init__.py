@@ -17,7 +17,7 @@ class Settings(BaseSettings):
         populate_by_name=True,
     )
 
-    environment: Literal["local", "development", "production"] = "local"
+    environment: Literal["local", "development", "staging", "production"] = "local"
     service_name: str = "dappydogs-chatbot-api"
     max_request_body_bytes: int = 1_048_576
     request_timeout_seconds: float = 30.0
@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     firestore_project_id: str | None = None
     firestore_database_id: str = "(default)"
     firestore_timeout_seconds: float = 10.0
+    api_health_writes_enabled: bool = False
+    api_metrics_key: SecretStr | None = None
     activity_timezone: str = "UTC"
 
     @field_validator("service_name")

@@ -17,7 +17,10 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ### Añadido
 
+- API HTTP versionada para conversar y confirmar propuestas de salud, con guía de integración móvil y esquema OpenAPI.
+
 - Modificación confirmada de registros de salud en el emulador, con vista previa de los cambios y detección de modificaciones concurrentes.
+- Telemetría opcional del chatbot, agregación diaria por cuenta y consulta operativa autorizada, sin conservar contenido de conversaciones.
 - Confirmación atómica de propuestas de alta de salud, con reintentos idempotentes, validada en Firestore emulado.
 - Preparación conversacional de propuestas de alta de salud, con preguntas por los campos que faltan, revisión de los datos y control de versión y caducidad.
 - Contrato cerrado y versionado de `healthRecords` para vacunas, desparasitaciones, medicaciones y citas.

@@ -104,7 +104,7 @@ La clave no debe incluirse en commits, documentación, capturas ni aplicaciones 
 
 ## Estado
 
-La versión `0.1.0` establece las fundaciones ejecutables del repositorio: paquete modular, configuración tipada, endpoints de salud, fronteras de verificación de Firebase Auth y App Check, una frontera HTTP observable y saneada, acceso defensivo de solo lectura al perfil y los paseos, estadísticas deterministas de actividad, tools conversacionales de perfil y actividad, orquestación neutral al proveedor, integración con OpenAI, seguridad veterinaria determinista, una cuota local configurable y comprobaciones automáticas de calidad. Todavía no se incluyen un endpoint funcional del chatbot, el contador distribuido para despliegue ni la integración desplegada con Firebase.
+La versión `0.1.0` establece las fundaciones ejecutables del repositorio. La rama de desarrollo incorpora la [API conversacional v1](docs/infraestructura/API-CONVERSACIONAL.md), autenticada con Firebase Auth y App Check, para enviar mensajes y confirmar propuestas de salud. La integración con Firebase real no está desplegada y el estado de conversación y la cuota aún residen en un único proceso.
 
 ---
 

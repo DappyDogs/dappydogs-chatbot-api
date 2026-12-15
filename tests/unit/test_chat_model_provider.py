@@ -80,7 +80,12 @@ def test_interactive_chat_exits_at_quota(monkeypatch, capsys) -> None:
     monkeypatch.setattr("builtins.input", prompt)
     monkeypatch.setattr(
         "dappydogs_chatbot_api.chat.parse_args",
-        lambda: Namespace(user_id="verified-user", users_directory=Path("."), question=None),
+        lambda: Namespace(
+            user_id="verified-user",
+            users_directory=Path("."),
+            question=None,
+            emulator_metrics=False,
+        ),
     )
     monkeypatch.setattr(
         "dappydogs_chatbot_api.chat._build_activity_runtime", lambda _: (None, None, None)

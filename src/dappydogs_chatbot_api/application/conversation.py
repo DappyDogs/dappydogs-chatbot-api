@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from threading import RLock
+from time import monotonic
 from typing import Protocol
 
 from dappydogs_chatbot_api.application.confirm_health import ConfirmHealth, ConfirmHealthCommand
@@ -14,6 +15,7 @@ from dappydogs_chatbot_api.application.health_proposal_tool import (
     health_update_intent,
     is_health_only_query,
 )
+from dappydogs_chatbot_api.application.metrics import MetricsRecorder, TurnMetrics
 from dappydogs_chatbot_api.application.pending_health import (
     ProposalError,
     ProposalErrorCode,
@@ -41,6 +43,7 @@ from dappydogs_chatbot_api.domain.conversation import (
     HealthFlowContext,
     MessageRole,
     ModelResponse,
+    ModelUsage,
     ToolCall,
 )
 from dappydogs_chatbot_api.ports.model import ModelProvider, ModelProviderError
@@ -154,14 +157,18 @@ class InMemoryConversationStore:
         self,
         *,
         max_messages: int = 20,
+        max_conversations: int = 1024,
         ttl: timedelta = timedelta(minutes=30),
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         if max_messages < 2:
             raise ValueError("max_messages must be at least two")
+        if max_conversations < 1:
+            raise ValueError("max_conversations must be positive")
         if ttl <= timedelta(0):
             raise ValueError("ttl must be positive")
         self._max_messages = max_messages
+        self._max_conversations = max_conversations
         self._ttl = ttl
         self._clock = clock
         self._conversations: dict[tuple[str, str], _StoredConversation] = {}
@@ -188,6 +195,9 @@ class InMemoryConversationStore:
     ) -> None:
         with self._lock:
             key = (principal.uid, conversation_id)
+            self._conversations.pop(key, None)
+            if len(self._conversations) >= self._max_conversations:
+                del self._conversations[next(iter(self._conversations))]
             self._conversations[key] = _StoredConversation(
                 messages=deque(messages[-self._max_messages :], maxlen=self._max_messages),
                 expires_at=self._clock() + self._ttl,
@@ -204,11 +214,13 @@ class ConversationOrchestrator:
         system_instruction: str,
         direct_responder: Callable[[str], str | None] | None = None,
         health_confirmer: ConfirmHealth | None = None,
+        external_confirmation: bool = False,
         direct_tool_selector: Callable[[str], ToolCall | None] | None = None,
         conversation_ender: Callable[[str], bool] | None = None,
         safety_policy: VeterinarySafetyPolicy | None = None,
         usage_limiter: UsageLimiter | None = None,
         event_recorder: ConversationEventRecorder | None = None,
+        metrics_recorder: MetricsRecorder | None = None,
         max_tool_rounds: int = 3,
         max_tool_calls_per_round: int = 4,
         max_user_message_chars: int = 8_000,
@@ -234,11 +246,13 @@ class ConversationOrchestrator:
         self._system_instruction = system_instruction
         self._direct_responder = direct_responder
         self._health_confirmer = health_confirmer
+        self._external_confirmation = external_confirmation
         self._direct_tool_selector = direct_tool_selector
         self._conversation_ender = conversation_ender or (lambda message: False)
         self._safety_policy = safety_policy or VeterinarySafetyPolicy()
         self._usage_limiter = usage_limiter or UnlimitedUsageLimiter()
         self._event_recorder = event_recorder or (lambda event: None)
+        self._metrics_recorder = metrics_recorder
         self._max_tool_rounds = max_tool_rounds
         self._max_tool_calls_per_round = max_tool_calls_per_round
         self._max_user_message_chars = max_user_message_chars
@@ -251,6 +265,28 @@ class ConversationOrchestrator:
         principal: AuthenticatedPrincipal,
         turn: ConversationTurn,
     ) -> ConversationResult:
+        started = monotonic()
+        metrics = TurnMetrics()
+        try:
+            return self._execute(principal, turn, metrics)
+        except ConversationQuotaExceededError:
+            metrics.outcome = "quota"
+            raise
+        except Exception:
+            metrics.outcome = "failed"
+            raise
+        finally:
+            if self._metrics_recorder is not None:
+                self._metrics_recorder.record(
+                    principal.uid, metrics, int((monotonic() - started) * 1000)
+                )
+
+    def _execute(
+        self,
+        principal: AuthenticatedPrincipal,
+        turn: ConversationTurn,
+        metrics: TurnMetrics,
+    ) -> ConversationResult:
         if len(turn.user_message) > self._max_user_message_chars:
             raise ConversationLimitError
         history = list(self._store.load(principal, turn.conversation_id))
@@ -258,6 +294,7 @@ class ConversationOrchestrator:
         history.append(ConversationMessage(MessageRole.USER, turn.user_message))
         safety_response = self._safety_policy.refusal_for_input(turn.user_message)
         if safety_response is not None:
+            metrics.outcome = "safety"
             self._event_recorder(ConversationEvent.SAFETY_INPUT_REFUSED)
             history.append(ConversationMessage(MessageRole.ASSISTANT, safety_response))
             self._store.save(principal, turn.conversation_id, history)
@@ -271,8 +308,12 @@ class ConversationOrchestrator:
                 "Gracias por revisar los datos. Esta versión del chat aún no puede guardarlos."
             )
             references = history[-2].proposal_refs
-            if self._health_confirmer is not None:
+            if self._external_confirmation:
+                content = "Para guardarlo, confirma la propuesta desde la aplicación."
+            elif self._health_confirmer is not None:
                 content = self._confirm_health_turn(principal, turn, references)
+                metrics.capabilities.add("health")
+                metrics.health_write_confirmed = content == _SAVED
             review_summary = history[-2].review_summary
             history_content = content
             if content in {_SAVED, _REPLAYED} and review_summary:
@@ -388,7 +429,12 @@ class ConversationOrchestrator:
                     response = ModelResponse(tool_calls=(direct_call,))
                     direct_call = None
                 else:
-                    response = self._provider.complete(provider_messages, contracts)
+                    try:
+                        response = self._provider.complete(provider_messages, contracts)
+                    except ModelProviderError:
+                        metrics.usage(ModelUsage())
+                        raise
+                    metrics.usage(response.usage)
                     if _LOGGER.isEnabledFor(logging.DEBUG):
                         known_tools = {
                             contract.name: contract.parameters.get("properties", {})
@@ -419,6 +465,7 @@ class ConversationOrchestrator:
             if response.content is not None:
                 safety_response = self._safety_policy.refusal_for_output(response.content)
                 if safety_response is not None:
+                    metrics.outcome = "safety"
                     self._event_recorder(ConversationEvent.SAFETY_OUTPUT_REFUSED)
                     history.append(ConversationMessage(MessageRole.ASSISTANT, safety_response))
                     self._store.save(principal, turn.conversation_id, history)
@@ -457,6 +504,7 @@ class ConversationOrchestrator:
                 if response.content is None:
                     raise ConversationProviderUnavailableError
                 if not self._allow_direct_model_responses and tool_rounds == 0 and not recall_only:
+                    metrics.outcome = "unsupported"
                     history.append(
                         ConversationMessage(MessageRole.ASSISTANT, self._out_of_scope_response)
                     )
@@ -493,6 +541,7 @@ class ConversationOrchestrator:
                 except ToolRegistryError as error:
                     raise ConversationToolRejectedError from error
                 executed_results.append(result)
+                metrics.tool(call.name)
                 provider_messages.append(
                     ConversationMessage(MessageRole.TOOL, result.content, tool_name=call.name)
                 )
@@ -520,6 +569,7 @@ class ConversationOrchestrator:
                 safety_response = self._safety_policy.refusal_for_output(content)
                 if safety_response is not None:
                     self._event_recorder(ConversationEvent.SAFETY_OUTPUT_REFUSED)
+                    metrics.outcome = "safety"
                     content = safety_response
                 history_content = safety_response or separator.join(
                     result.history_summary or response for result, response in visible_results
@@ -529,9 +579,17 @@ class ConversationOrchestrator:
                     for result, _ in visible_results
                     if safety_response is None and result.proposal is not None
                 )
-                if self._health_confirmer is not None and len(proposals) == 1:
-                    content = f"{content}\n\n{_REVIEW_PROMPT}"
-                    history_content = f"{history_content}\n\n{_REVIEW_PROMPT}"
+                if len(proposals) == 1:
+                    prompt = (
+                        "Revisa la propuesta y pulsa Confirmar para guardarla."
+                        if self._external_confirmation
+                        else _REVIEW_PROMPT
+                        if self._health_confirmer is not None
+                        else None
+                    )
+                    if prompt is not None:
+                        content = f"{content}\n\n{prompt}"
+                        history_content = f"{history_content}\n\n{prompt}"
                 follow_ups = tuple(
                     result.pending_follow_up
                     for result, _ in visible_results
