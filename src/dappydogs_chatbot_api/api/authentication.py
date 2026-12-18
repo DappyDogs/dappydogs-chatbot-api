@@ -50,10 +50,22 @@ def _validate_token(token: str) -> None:
 
 def require_authenticated_principal(request: Request) -> AuthenticatedPrincipal:
     authenticator = getattr(request.app.state, "authenticator", None)
-    if not isinstance(authenticator, AuthenticateRequest):
-        raise AuthenticationConfigurationError
-    evidence = extract_authentication_evidence(request)
-    return authenticator.execute(evidence)
+    try:
+        if not isinstance(authenticator, AuthenticateRequest):
+            raise AuthenticationConfigurationError
+        evidence = extract_authentication_evidence(request)
+        principal = authenticator.execute(evidence)
+    except AuthenticationRequiredError:
+        request.state.authentication_result = "missing"
+        raise
+    except InvalidAuthenticationError:
+        request.state.authentication_result = "rejected"
+        raise
+    except AuthenticationConfigurationError:
+        request.state.authentication_result = "unavailable"
+        raise
+    request.state.authentication_result = "verified"
+    return principal
 
 
 Principal = Annotated[AuthenticatedPrincipal, Depends(require_authenticated_principal)]

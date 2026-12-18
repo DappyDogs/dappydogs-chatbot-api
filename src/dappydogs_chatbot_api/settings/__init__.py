@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     firestore_timeout_seconds: float = 10.0
     api_health_writes_enabled: bool = False
     api_metrics_key: SecretStr | None = None
+    api_metrics_operators: frozenset[str] = frozenset()
     activity_timezone: str = "UTC"
 
     @field_validator("service_name")

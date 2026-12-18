@@ -64,11 +64,11 @@ Las siguientes formulaciones son variaciones representativas de las intenciones 
 | Consultar actividad mensual | «¿Cuántos paseos lleva este mes?»<br/>«¿Qué distancia ha recorrido este mes?»<br/>«Resume la actividad de este mes» | Resumen mensual solicitado. |
 | Comparar periodos | «Compara este mes con el anterior»<br/>«¿Ha paseado más este mes que el pasado?»<br/>«¿Cómo ha cambiado la actividad respecto al periodo anterior?» | Diferencias absolutas y porcentuales de los periodos autorizados. |
 
-Las consultas sobre la semana y el mes inmediatamente anteriores están disponibles. Las consultas individuales pueden recorrer el historial completo, pero un día concreto y cualquier intervalo arbitrario permanecen fuera del catálogo porque las tools no aceptan fechas libres.
+También se puede consultar el año natural anterior o los últimos dos años desde el momento de la consulta. Por ejemplo: «¿Cuántos paseos di el año pasado?» o «¿Cuánta distancia recorrí en los últimos dos años?». Estas respuestas se calculan sobre los paseos registrados, no sobre el historial de mensajes ni la telemetría del chatbot. Un día concreto o un intervalo arbitrario permanecen fuera del catálogo.
 
 ## Paseos individuales y récords
 
-La tool `get_walk_record` permite consultar el último paseo válido y los máximos o mínimos por duración o distancia. Si el usuario no indica un periodo, la consulta recorre de forma paginada todo el historial válido; también admite la semana o el mes actuales o inmediatamente anteriores.
+La tool `get_walk_record` permite consultar el último paseo válido y los máximos o mínimos por duración o distancia. Si el usuario no indica un periodo, la consulta recorre de forma paginada todo el historial válido; también admite los periodos cerrados del resumen de actividad.
 
 El usuario puede solicitar únicamente la fecha, la duración, la distancia o una combinación de esos detalles. Los registros con distancia cero se excluyen de estas consultas individuales para no presentar un paseo sin desplazamiento fiable como último paseo o récord. Los datos se seleccionan por código y el modelo no recibe rutas, coordenadas ni documentos completos.
 

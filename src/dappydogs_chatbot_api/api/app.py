@@ -41,6 +41,7 @@ def create_app(
     orchestrator: ConversationOrchestrator | None = None,
     metrics_store: MetricsStore | None = None,
     metrics_operators: frozenset[str] = frozenset(),
+    metrics_subject_key: bytes | None = None,
 ) -> FastAPI:
     resolved_settings = settings or get_settings()
     app = ChatbotAPI(
@@ -58,7 +59,11 @@ def create_app(
     if health_confirmer is not None:
         app.include_router(build_health_confirmation_router(health_confirmer))
     if metrics_store is not None:
-        app.include_router(build_metrics_router(metrics_store, metrics_operators))
+        if metrics_subject_key is None:
+            raise ValueError("A metrics subject key is required for operator lookups")
+        app.include_router(
+            build_metrics_router(metrics_store, metrics_operators, subject_key=metrics_subject_key)
+        )
     app.add_middleware(
         HttpBoundaryMiddleware,
         max_request_body_bytes=resolved_settings.max_request_body_bytes,

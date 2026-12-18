@@ -35,6 +35,15 @@ def create_service(settings: Settings | None = None) -> FastAPI:
         raise ValueError("DAPPYDOGS_FIRESTORE_PROJECT_ID is required")
     if settings.openai_api_key is None:
         raise ValueError("OPENAI_API_KEY is required")
+    metrics_key = (
+        settings.api_metrics_key.get_secret_value().encode()
+        if settings.api_metrics_key is not None
+        else None
+    )
+    if settings.api_metrics_operators and metrics_key is None:
+        raise ValueError("DAPPYDOGS_API_METRICS_KEY is required for operator lookups")
+    if metrics_key is not None and len(metrics_key) < 32:
+        raise ValueError("Metrics key must contain at least 32 bytes")
 
     with ExitStack() as resources:
         firebase = initialize_app(options={"projectId": project}, name=f"chat-api-{uuid4().hex}")
@@ -51,12 +60,13 @@ def create_service(settings: Settings | None = None) -> FastAPI:
             else None
         )
         recorder = None
-        if settings.api_metrics_key is not None:
-            sink = BufferedMetricsSink(FirestoreMetricsStore(client, event_retention_days=7))
+        metrics_store = FirestoreMetricsStore(client) if metrics_key is not None else None
+        if metrics_key is not None and metrics_store is not None:
+            sink = BufferedMetricsSink(metrics_store)
             resources.callback(sink.close)
             recorder = MetricsRecorder(
                 sink,
-                subject_key=settings.api_metrics_key.get_secret_value().encode(),
+                subject_key=metrics_key,
                 model_identity=ModelIdentity(provider="openai", model=settings.model_name),
             )
         orchestrator, provider = build_chat_orchestrator(
@@ -78,6 +88,9 @@ def create_service(settings: Settings | None = None) -> FastAPI:
             AuthenticateRequest(verifier, verifier),
             health_confirmer=pending,
             orchestrator=orchestrator,
+            metrics_store=metrics_store if settings.api_metrics_operators else None,
+            metrics_operators=settings.api_metrics_operators,
+            metrics_subject_key=metrics_key,
         )
         cleanup = resources.pop_all()
 

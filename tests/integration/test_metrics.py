@@ -1,6 +1,6 @@
 import os
 from collections.abc import Iterable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -25,6 +25,7 @@ from dappydogs_chatbot_api.application.metrics import (
     TurnEvent,
     metrics_subject,
     rebuild_metrics_day,
+    summarize_metrics_period,
 )
 from dappydogs_chatbot_api.application.tools import ToolRegistry
 from dappydogs_chatbot_api.domain.authentication import AuthenticatedPrincipal
@@ -91,11 +92,15 @@ def test_turn_metrics_to_authorized_read() -> None:
     assert store.days[subject, event.day].turns == 1
     assert store.days[subject, event.day].output_complete_turns == 0
 
-    app = create_app(metrics_store=store, metrics_operators=frozenset({"operator"}))
+    app = create_app(
+        metrics_store=store,
+        metrics_operators=frozenset({"operator"}),
+        metrics_subject_key=key,
+    )
     app.dependency_overrides[require_authenticated_principal] = lambda: principal
     client = TestClient(app)
     end = date.fromordinal(day.toordinal() + 1)
-    params = {"subject": subject, "start": event.day, "end": end.isoformat()}
+    params = {"user_id": principal.uid, "start": event.day, "end": end.isoformat()}
     assert client.post("/v1/metrics/daily/query", json=params).status_code == 403
     app.dependency_overrides[require_authenticated_principal] = lambda: AuthenticatedPrincipal(
         "operator", "test-app"
@@ -116,6 +121,19 @@ def test_turn_metrics_to_authorized_read() -> None:
         }
     ]
     assert subject not in response.text
+    assert principal.uid not in response.text
+    wide = {
+        **params,
+        "start": (day - timedelta(days=730)).isoformat(),
+    }
+    assert client.post("/v1/metrics/daily/query", json=wide).status_code == 422
+    historical = client.post("/v1/metrics/period/query", json=wide)
+    assert historical.status_code == 200
+    assert historical.json()["calendar_days"] == 731
+    assert historical.json()["days_with_summary"] == 1
+    assert historical.json()["turns"] == 1
+    assert historical.json()["input_complete_turn_tokens"] == 120
+    assert historical.json()["output_complete_turns"] == 0
     assert (
         client.post("/v1/metrics/daily/query", json={**params, "end": event.day}).status_code == 422
     )
@@ -198,3 +216,32 @@ def test_metrics_firestore_roundtrip() -> None:
     store.emit(events[0])
     assert rebuild_metrics_day(store, today) == 1
     assert next(iter(store.read_daily(metrics_subject(key, uid), today, end))).turns == 1
+    subject = metrics_subject(key, uid)
+    earlier = today - timedelta(days=700)
+    current = next(iter(store.read_daily(subject, today, end)))
+    store.save_daily(subject, current.model_copy(update={"day": earlier.isoformat()}))
+    store.save_daily(metrics_subject(key, "another-user"), current)
+    history = summarize_metrics_period(store.read_daily(subject, earlier, end), earlier, end)
+    assert history.turns == 2
+    assert history.days_with_summary == 2
+    assert history.input_tokens == 240
+    assert history.input_complete_turns == 2
+    assert history.usage_by_model[0].calls == 2
+    app = create_app(
+        metrics_store=store,
+        metrics_operators=frozenset({"operator"}),
+        metrics_subject_key=key,
+    )
+    command = {"user_id": uid, "start": earlier.isoformat(), "end": end.isoformat()}
+    app.dependency_overrides[require_authenticated_principal] = lambda: AuthenticatedPrincipal(
+        uid, "test"
+    )
+    with TestClient(app) as http:
+        assert http.post("/v1/metrics/period/query", json=command).status_code == 403
+        app.dependency_overrides[require_authenticated_principal] = lambda: AuthenticatedPrincipal(
+            "operator", "test"
+        )
+        response = http.post("/v1/metrics/period/query", json=command)
+        assert response.status_code == 200
+        assert response.json()["turns"] == 2
+        assert uid not in response.text and subject not in response.text

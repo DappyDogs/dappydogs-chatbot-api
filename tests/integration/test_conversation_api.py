@@ -1,3 +1,4 @@
+import logging
 import os
 from collections.abc import Sequence
 from pathlib import Path
@@ -48,9 +49,13 @@ class Verifier:
 
 
 class Provider:
+    def __init__(self) -> None:
+        self.calls = 0
+
     def complete(
         self, messages: Sequence[ConversationMessage], tools: Sequence[ModelTool]
     ) -> ModelResponse:
+        self.calls += 1
         users = sum(message.role is MessageRole.USER for message in messages)
         return ModelResponse(content=f"User turns: {users}", usage=ModelUsage(8, 3))
 
@@ -63,11 +68,17 @@ class Sink:
         self.events.append(event)
 
 
-def test_http_conversation_authentication_continuity_scope_and_metrics() -> None:
+def test_http_conversation_authentication_continuity_scope_and_metrics(
+    caplog: pytest.LogCaptureFixture, request: pytest.FixtureRequest
+) -> None:
     verifier = Verifier()
     sink = Sink()
+    provider = Provider()
+    logger = logging.getLogger("dappydogs_chatbot_api.http")
+    logger.addHandler(caplog.handler)
+    request.addfinalizer(lambda: logger.removeHandler(caplog.handler))
     orchestrator = ConversationOrchestrator(
-        Provider(),
+        provider,
         ToolRegistry("1"),
         InMemoryConversationStore(),
         system_instruction="Example",
@@ -96,6 +107,7 @@ def test_http_conversation_authentication_continuity_scope_and_metrics() -> None
             == 422
         )
         assert not sink.events
+        assert provider.calls == 0
 
         response = client.post(path, headers=headers, json={"message": "First turn"})
         assert response.status_code == 200
@@ -119,6 +131,16 @@ def test_http_conversation_authentication_continuity_scope_and_metrics() -> None
     assert [event.input_tokens for event in sink.events] == [8, 8, 8]
     assert [event.output_tokens for event in sink.events] == [3, 3, 3]
     assert sink.events[0].subject == sink.events[1].subject != sink.events[2].subject
+    outcomes = [
+        record
+        for record in caplog.records
+        if getattr(record, "authentication_result", None) in {"missing", "rejected"}
+    ]
+    assert [record.authentication_result for record in outcomes] == ["missing", "rejected"]
+    assert all(
+        not hasattr(record, "uid") and not hasattr(record, "input_tokens") for record in outcomes
+    )
+    assert "test-app-token" not in caplog.text
 
 
 @pytest.mark.skipif(

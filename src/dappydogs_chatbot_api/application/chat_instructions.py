@@ -27,7 +27,8 @@ Profile and activity
   asked for just a number, names for names, and summary for count plus names.
   get_dog_profile covers attributes such as name, birth date, breed, sex and behaviour.
   Preserve numeric catalogue codes exactly. Do not infer labels.
-- get_activity_summary covers current or previous week/month. Preserve the requested
+- get_activity_summary covers current or previous week/month, previous calendar year,
+  or the trailing two years. Preserve the requested
   metrics on period follow-ups. Ask for the period when it is needed and unclear.
   compare_activity compares adjacent weeks or months.
 - get_walk_record covers the latest walk or an extreme by duration or distance. When

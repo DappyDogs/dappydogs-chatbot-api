@@ -32,6 +32,8 @@ class ActivityPeriod(StrEnum):
     PREVIOUS_WEEK = "previous_week"
     CURRENT_MONTH = "current_month"
     PREVIOUS_MONTH = "previous_month"
+    PREVIOUS_YEAR = "previous_year"
+    LAST_TWO_YEARS = "last_two_years"
 
 
 class ActivityComparisonPeriod(StrEnum):
@@ -126,12 +128,7 @@ class ActivitySummaryToolHandler:
         principal: AuthenticatedPrincipal,
         arguments: ActivitySummaryToolArguments,
     ) -> ToolResult:
-        period = {
-            ActivityPeriod.CURRENT_WEEK: self._periods.current_week,
-            ActivityPeriod.PREVIOUS_WEEK: self._periods.previous_week,
-            ActivityPeriod.CURRENT_MONTH: self._periods.current_month,
-            ActivityPeriod.PREVIOUS_MONTH: self._periods.previous_month,
-        }[arguments.period]()
+        period = _activity_period(self._periods, arguments.period)
         try:
             summary = self._service.summarize(principal, period)
         except (ActivityStatisticsSourceError, RouteSourceError) as error:
@@ -225,7 +222,7 @@ def build_activity_summary_tool(
         description=(
             "Return the authenticated user's deterministic walk count, total distance, "
             "total duration, and per-walk averages for the current or previous week, or "
-            "the current or previous month. "
+            "the current or previous month, previous calendar year, or last two years. "
             "Request only the exact metrics needed and use one closed period value."
         ),
         arguments_type=ActivitySummaryToolArguments,
@@ -259,7 +256,7 @@ def build_walk_record_tool(
             "Return the authenticated user's latest, longest, or shortest valid walk. "
             "Use distance or duration only after the user has specified the criterion. "
             "Use period only when the user explicitly asks for the current or previous "
-            "week or month; omit it for the complete history. Request only the details "
+            "week, month or year range; omit it for the complete history. Request only the details "
             "needed. Zero-distance records are excluded from individual walk queries."
         ),
         arguments_type=WalkRecordToolArguments,
@@ -273,6 +270,8 @@ def _activity_period(periods: ActivityPeriodFactory, period: ActivityPeriod) -> 
         ActivityPeriod.PREVIOUS_WEEK: periods.previous_week,
         ActivityPeriod.CURRENT_MONTH: periods.current_month,
         ActivityPeriod.PREVIOUS_MONTH: periods.previous_month,
+        ActivityPeriod.PREVIOUS_YEAR: periods.previous_year,
+        ActivityPeriod.LAST_TWO_YEARS: periods.last_two_years,
     }[period]()
 
 
@@ -358,10 +357,14 @@ def _render_summary(
         ActivityPeriod.PREVIOUS_WEEK: "la semana pasada",
         ActivityPeriod.CURRENT_MONTH: "este mes",
         ActivityPeriod.PREVIOUS_MONTH: "el mes pasado",
+        ActivityPeriod.PREVIOUS_YEAR: "el año pasado",
+        ActivityPeriod.LAST_TWO_YEARS: "en los últimos dos años",
     }[period]
-    period_of_label = (
-        "del mes pasado" if period is ActivityPeriod.PREVIOUS_MONTH else f"de {period_label}"
-    )
+    period_of_label = {
+        ActivityPeriod.PREVIOUS_MONTH: "del mes pasado",
+        ActivityPeriod.PREVIOUS_YEAR: "del año pasado",
+        ActivityPeriod.LAST_TWO_YEARS: "de los últimos dos años",
+    }.get(period, f"de {period_label}")
     if summary.is_empty:
         return f"No hay paseos registrados {period_label}."
     renderers = {
@@ -443,6 +446,8 @@ def _render_walk_record(
                 ActivityPeriod.PREVIOUS_WEEK: "de la semana pasada",
                 ActivityPeriod.CURRENT_MONTH: "de este mes",
                 ActivityPeriod.PREVIOUS_MONTH: "del mes pasado",
+                ActivityPeriod.PREVIOUS_YEAR: "del año pasado",
+                ActivityPeriod.LAST_TWO_YEARS: "de los últimos dos años",
             }[period]
         )
     facts = {

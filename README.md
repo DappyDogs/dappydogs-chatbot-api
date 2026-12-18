@@ -9,7 +9,7 @@
 
 *Acceso conversacional al perfil, la actividad y los datos de cuidados de Dappy Dogs.*
 
-Este repositorio contiene la API de backend y la capa de orquestación de IA del chatbot integrado en la aplicación móvil de Dappy Dogs. El servicio proporciona acceso controlado mediante lenguaje natural a perfiles de perros, paseos, estadísticas de actividad y registros de cuidados introducidos por sus responsables, preservando las fronteras de autenticación y aislamiento de datos.
+Este repositorio contiene la API de backend y la capa de orquestación de IA del chatbot de Dappy Dogs, diseñada para integrarse en sus aplicaciones móviles. El servicio proporciona acceso controlado mediante lenguaje natural a perfiles de perros, paseos, estadísticas de actividad y registros de cuidados introducidos por sus responsables.
 
 ## Contenido
 
@@ -66,7 +66,7 @@ flowchart TB
     CORE -->|Eventos minimizados| METRICS
 ```
 
-FastAPI proporciona la frontera HTTP inicial de la aplicación. Los contratos de verificación de Firebase Auth y App Check están implementados. El ejecutable conversacional puede componer opcionalmente el acceso de solo lectura a `Routes` mediante ADC y configuración explícita de Firestore. OpenAI con `gpt-6-luna` es la selección técnica actual, sujeta a la validación final del cliente; el despliegue queda pendiente de su correspondiente tarea de implementación y verificación.
+FastAPI expone la API conversacional protegida por Firebase Auth y App Check. El servicio utiliza credenciales de aplicación para acceder a las fuentes configuradas en Firestore y OpenAI para interpretar los turnos, con las capacidades y escrituras controladas por el backend.
 
 ## Documentación
 
@@ -104,7 +104,7 @@ La clave no debe incluirse en commits, documentación, capturas ni aplicaciones 
 
 ## Estado
 
-La versión `0.1.0` establece las fundaciones ejecutables del repositorio. La rama de desarrollo incorpora la [API conversacional v1](docs/infraestructura/API-CONVERSACIONAL.md), autenticada con Firebase Auth y App Check, para enviar mensajes y confirmar propuestas de salud. La integración con Firebase real no está desplegada y el estado de conversación y la cuota aún residen en un único proceso.
+Los cambios sin publicar incluyen la [API conversacional v1](docs/infraestructura/API-CONVERSACIONAL.md), los catálogos de perfil, las consultas históricas de paseos y las [métricas operativas](docs/datos/METRICAS-DEL-CHATBOT.md). El contenedor y el Blueprint de Render están preparados; el servicio aún no está desplegado. El primer despliegue está configurado para recoger telemetría, sin habilitar escrituras de salud ni consulta operativa de métricas. El historial conversacional y la cuota siguen en memoria de un único proceso.
 
 ---
 

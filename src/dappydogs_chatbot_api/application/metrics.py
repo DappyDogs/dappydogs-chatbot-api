@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from dappydogs_chatbot_api.domain.conversation import ModelUsage
 
 _LOG = logging.getLogger(__name__)
+MAX_METRICS_PERIOD_DAYS = 3660
 Outcome = Literal["completed", "unsupported", "safety", "quota", "failed"]
 Capability = Literal["profile", "activity", "health", "clarification"]
 _TOOLS: Final[dict[str, Capability]] = {
@@ -82,6 +83,75 @@ class DailyMetrics(BaseModel):
     input_complete_turn_tokens: int
     output_complete_turn_tokens: int
     confirmed_health_writes: int
+
+
+class PeriodMetrics(BaseModel):
+    start: date
+    end: date
+    calendar_days: int
+    days_with_summary: int
+    turns: int
+    outcomes: dict[Outcome, int]
+    capabilities: dict[Capability, int]
+    model_calls: int
+    input_tokens: int
+    output_tokens: int
+    input_complete_turns: int
+    output_complete_turns: int
+    input_complete_turn_tokens: int
+    output_complete_turn_tokens: int
+    confirmed_health_writes: int
+    usage_by_model: list[ModelTotals]
+
+
+def summarize_metrics_period(rows: Iterable[DailyMetrics], start: date, end: date) -> PeriodMetrics:
+    if not 1 <= (end - start).days <= MAX_METRICS_PERIOD_DAYS:
+        raise ValueError("Invalid metrics period")
+    days: dict[date, DailyMetrics] = {}
+    for row in rows:
+        day = date.fromisoformat(row.day)
+        if not start <= day < end or day in days:
+            raise ValueError("Unexpected or duplicate daily summary")
+        days[day] = row
+    outcomes: dict[Outcome, int] = {}
+    capabilities: dict[Capability, int] = {}
+    models: dict[tuple[str, str], list[ModelTotals]] = {}
+    for row in days.values():
+        for outcome, count in row.outcomes.items():
+            outcomes[outcome] = outcomes.get(outcome, 0) + count
+        for capability, count in row.capabilities.items():
+            capabilities[capability] = capabilities.get(capability, 0) + count
+        for item in row.usage_by_model:
+            models.setdefault((item.provider, item.model), []).append(item)
+    return PeriodMetrics(
+        start=start,
+        end=end,
+        calendar_days=(end - start).days,
+        days_with_summary=len(days),
+        turns=sum(row.turns for row in days.values()),
+        outcomes=outcomes,
+        capabilities=capabilities,
+        model_calls=sum(row.model_calls for row in days.values()),
+        input_tokens=sum(row.input_tokens for row in days.values()),
+        output_tokens=sum(row.output_tokens for row in days.values()),
+        input_complete_turns=sum(row.input_complete_turns for row in days.values()),
+        output_complete_turns=sum(row.output_complete_turns for row in days.values()),
+        input_complete_turn_tokens=sum(row.input_complete_turn_tokens for row in days.values()),
+        output_complete_turn_tokens=sum(row.output_complete_turn_tokens for row in days.values()),
+        confirmed_health_writes=sum(row.confirmed_health_writes for row in days.values()),
+        usage_by_model=[
+            ModelTotals(
+                provider=provider,
+                model=model,
+                calls=sum(item.calls for item in items),
+                input_tokens=sum(item.input_tokens for item in items),
+                output_tokens=sum(item.output_tokens for item in items),
+                input_complete_turns=sum(item.input_complete_turns for item in items),
+                output_complete_turns=sum(item.output_complete_turns for item in items),
+            )
+            for (provider, model), items in sorted(models.items())
+        ],
+    )
 
 
 class MetricsSink(Protocol):

@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: dappydogs-chatbot-api
+    runtime: docker
+    branch: main
+    region: frankfurt
+    plan: free
+    numInstances: 1
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health/ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DAPPYDOGS_ENVIRONMENT
+        value: production
+      - key: DAPPYDOGS_FIRESTORE_PROJECT_ID
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/google-adc.json
+      - key: DAPPYDOGS_API_METRICS_KEY
+        sync: false
+      - key: DAPPYDOGS_API_HEALTH_WRITES_ENABLED
+        value: "false"
