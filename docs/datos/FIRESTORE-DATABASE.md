@@ -39,7 +39,7 @@ La adaptación proyecta exclusivamente nombre, fecha de nacimiento y los código
 
 `dogDate` contiene principalmente cadenas Unix de diez dígitos, además de representaciones de nueve dígitos, años de cuatro dígitos, valores nulos, ausencias y valores inválidos. La adaptación valida el significado de cada valor, conserva la precisión disponible y no inventa fechas.
 
-Los catálogos se conservan como códigos numéricos hasta disponer de correspondencias verificadas con iOS y Android. Un código sin etiqueta sigue siendo información disponible y no se sustituye por una inferencia del modelo.
+Los códigos conocidos se traducen con las tablas de iOS y Android incorporadas al catálogo del backend. Un código sin etiqueta sigue siendo información disponible y no se sustituye por una inferencia del modelo.
 
 El contrato completo se documenta en [Acceso al perfil de usuario](USER-PROFILE.md).
 

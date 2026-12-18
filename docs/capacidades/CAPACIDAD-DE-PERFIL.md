@@ -56,7 +56,7 @@ La tool diferencia tres situaciones:
 - `not_found`: no existe un documento para el principal autenticado.
 - Fallo de infraestructura: la fuente existe, pero no puede leerse o no cumple su contrato; se devuelve como error controlado y no como dato ausente.
 
-Cada campo solicitado tiene estado `available` o `unavailable`. Los catálogos sin correspondencia móvil siguen estando disponibles con `value_type: catalog_code` y su valor numérico. La respuesta comunica ese código sin inferir una etiqueta.
+Cada campo solicitado tiene estado `available` o `unavailable`. Los códigos con correspondencia en las tablas de iOS y Android se presentan con su etiqueta en español (`value_type: catalog_label`). Un entero desconocido se conserva como `catalog_code`, sin inferir una etiqueta.
 
 El renderizado determinista impide que el modelo sustituya un código por una etiqueta inferida, añada hechos ajenos al resultado o convierta un valor disponible en información ausente. Una instrucción del usuario que solicite ignorar la tool no modifica este comportamiento. Una consulta de un único atributo produce una frase breve; cuando se solicitan varios campos, la presentación utiliza una tabla Markdown para facilitar su lectura sin alterar el payload estructurado.
 
@@ -109,7 +109,6 @@ La entrada cerrada de campos admite una cadena JSON equivalente como normalizaci
 ## Limitaciones actuales
 
 - El ejecutor local simula un principal autenticado para desarrollo; no sustituye la frontera HTTP con Firebase Auth y App Check.
-- Las correspondencias móviles de raza, sexo, sociabilidad y energía siguen pendientes.
 - La ubicación y el esquema de una fuente de múltiples mascotas todavía no están definidos; la estructura actual de `Users` representa como máximo una mascota por cuenta.
 - El historial solo vive en memoria y se pierde al terminar el proceso.
 - Todavía no existe un endpoint conversacional público.

@@ -41,6 +41,7 @@ class JsonLogFormatter(logging.Formatter):
             "status_code",
             "duration_ms",
             "error_type",
+            "authentication_result",
         ):
             value = getattr(record, field, None)
             if value is not None:
@@ -217,6 +218,7 @@ class HttpBoundaryMiddleware:
                 "method": scope["method"],
                 "route": route_path,
                 "status_code": status_code,
+                "authentication_result": scope.get("state", {}).get("authentication_result"),
                 "duration_ms": round((monotonic() - started_at) * 1000, 3),
             },
         )

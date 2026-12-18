@@ -64,6 +64,7 @@ El motor calcula de forma determinista número de paseos, distancia, duración, 
 | Resumen semanal | «¿Cuánto ha paseado esta semana?»<br/>«Resume la actividad de esta semana»<br/>«¿Cuántos paseos hemos dado esta semana?» | Disponible mediante `get_activity_summary` |
 | Resumen de la semana anterior | «¿Cuántos paseos dio la semana pasada?»<br/>«¿Qué distancia recorrió la semana anterior?» | Disponible mediante `get_activity_summary` |
 | Resumen mensual | «¿Qué distancia ha recorrido este mes?»<br/>«¿Cuánto tiempo ha paseado este mes?»<br/>«Resume la actividad de este mes» | Disponible mediante `get_activity_summary` |
+| Resumen histórico | «¿Cuántos paseos di el año pasado?»<br/>«¿Qué distancia recorrí en los últimos dos años?» | Disponible mediante `get_activity_summary`: año natural anterior o ventana móvil de dos años. |
 | Resumen del mes anterior | «¿Cuántos paseos dio el mes pasado?»<br/>«¿Qué distancia recorrió el mes anterior?» | Disponible mediante `get_activity_summary` |
 | Promedios por paseo | «¿Cuál es la distancia media de sus paseos esta semana?»<br/>«¿Cuánto dura de media cada paseo este mes?»<br/>«Dime el promedio de actividad de esta semana» | Disponible mediante `get_activity_summary` |
 | Comparación básica | «Compara este mes con el anterior»<br/>«¿Ha paseado más esta semana que la anterior?»<br/>«¿Cómo ha cambiado su actividad mensual?» | Disponible mediante `compare_activity` |

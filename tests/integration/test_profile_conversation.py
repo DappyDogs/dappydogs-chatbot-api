@@ -31,6 +31,7 @@ from dappydogs_chatbot_api.domain.conversation import (
     ModelResponse,
     ToolCall,
 )
+from dappydogs_chatbot_api.normalization.profile_catalogs import MOBILE_PROFILE_CATALOGS
 from dappydogs_chatbot_api.normalization.users import ProfileCatalogs, UserProfileNormalizer
 from dappydogs_chatbot_api.ports.model import ModelTool
 
@@ -69,10 +70,11 @@ def build_orchestrator(
     provider: FakeProvider,
     *,
     with_social_responses: bool = False,
+    catalogs: ProfileCatalogs | None = None,
 ) -> ConversationOrchestrator:
     repository = LocalSnapshotDogProfileRepository(
         directory,
-        UserProfileNormalizer(ProfileCatalogs.unverified(), today=date(2026, 1, 1)),
+        UserProfileNormalizer(catalogs or ProfileCatalogs.unverified(), today=date(2026, 1, 1)),
     )
     registry = ToolRegistry(
         "1.0",
@@ -103,7 +105,7 @@ def test_profile_tool_is_grounded_in_authenticated_local_snapshot(tmp_path: Path
             ),
         )
     )
-    orchestrator = build_orchestrator(tmp_path, provider)
+    orchestrator = build_orchestrator(tmp_path, provider, catalogs=MOBILE_PROFILE_CATALOGS)
 
     result = orchestrator.execute(
         AuthenticatedPrincipal(uid="verified-user", app_id="verified-app"),
@@ -115,7 +117,7 @@ def test_profile_tool_is_grounded_in_authenticated_local_snapshot(tmp_path: Path
         "| Dato | Valor |\n"
         "|---|---|\n"
         "| Nombre | Dappy |\n"
-        "| Raza | Código 7 |"
+        "| Raza | Pastor Australiano |"
     )
     assert len(provider.requests) == 1
     schema = provider.tools[0].parameters

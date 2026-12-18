@@ -65,9 +65,9 @@ La adaptación no inventa mes, día ni zona horaria cuando el origen no los prop
 
 Raza, sexo, sociabilidad y energía se almacenan como enteros. Las etiquetas deben proceder de catálogos contrastados con las aplicaciones iOS y Android y se inyectan mediante `ProfileCatalogs`.
 
-La capacidad conversacional conserva estos enteros como datos disponibles mientras no exista una correspondencia verificada. El resultado los identifica como `catalog_code`, por lo que la aplicación comunica el código exacto sin inferir una raza, sexo, sociabilidad o nivel de energía. La integración conversacional se describe en [Capacidad conversacional de perfil](../capacidades/CAPACIDAD-DE-PERFIL.md).
+El chat usa las tablas en español contrastadas con iOS y Android, versionadas en el código en `normalization/profile_catalogs.py`. Un código conocido devuelve su etiqueta. El código 0 de raza es «Otra raza» y no equivale a un valor ausente; un sexo ausente o desconocido nunca se interpreta como «Macho». La integración conversacional se describe en [Capacidad conversacional de perfil](../capacidades/CAPACIDAD-DE-PERFIL.md).
 
-Hasta disponer de esa verificación:
+Para códigos enteros fuera del catálogo:
 
 - El código numérico se conserva dentro del contrato de compatibilidad.
 - La etiqueta permanece ausente.
@@ -76,6 +76,66 @@ Hasta disponer de esa verificación:
 - El modelo de lenguaje no debe inferir una etiqueta.
 
 Los catálogos se copian y congelan al configurar el normalizador para impedir cambios accidentales durante la ejecución.
+
+### Raza (`dogBreed`)
+
+| Código | Raza | Código | Raza |
+|---:|---|---:|---|
+| 0 | Otra raza | 40 | Setter Irlandés |
+| 1 | Mestizo | 41 | Jack Russell Terrier |
+| 2 | Akita | 42 | Kelpie |
+| 3 | Cocker Americano | 43 | King Charles Spaniel |
+| 4 | Galgo Afgano | 44 | Komondor |
+| 5 | Bulldog Americano | 45 | Labradoodle |
+| 6 | American Bully | 46 | Labrador |
+| 7 | Pastor Australiano | 47 | Perro de Agua |
+| 8 | Basset Hound | 48 | Leonberger |
+| 9 | Beagle | 49 | Lhasa Apso |
+| 10 | Collie Barbudo | 50 | Salchicha Pelo Largo |
+| 11 | Pastor Belga | 51 | Manchester Terrier |
+| 12 | Bernese Montaña | 52 | Terranova |
+| 13 | Viejo Pastor Inglés | 53 | Norfolk Terrier |
+| 14 | Boerboel | 54 | Pastor Inglés |
+| 15 | Border Collie | 55 | Terrier Inglés |
+| 16 | Border Terrier | 56 | Pekinés |
+| 17 | Borzoi | 57 | Pitbull |
+| 18 | Boxer | 58 | Caniche |
+| 19 | Braco | 59 | Pastor Polaco |
+| 20 | Bulldog Inglés | 60 | Pomerania |
+| 21 | Bull Terrier | 61 | Pomsky |
+| 22 | Mastín Italiano | 62 | Pastor Portugués |
+| 23 | Perro Leopardo | 63 | Presa Canario |
+| 24 | Chihuahua | 64 | Pug |
+| 25 | Chow Chow | 65 | Rat Terrier |
+| 26 | Crestado Chino | 66 | Rottweiler |
+| 27 | Cocker Inglés | 67 | Perro Lobo |
+| 28 | Dálmata | 68 | Schnauzer |
+| 29 | Dóberman | 69 | Shiba Inu |
+| 30 | Mastín Inglés | 70 | Shih Tzu |
+| 31 | Pointer Inglés | 71 | Samoyedo |
+| 32 | Toy Spaniel Inglés | 72 | Husky Siberiano |
+| 33 | Bulldog Francés | 73 | Staffy |
+| 34 | Poodle Francés | 74 | Salchicha |
+| 35 | Pastor Alemán | 75 | Terrier |
+| 36 | Golden Retriever | 76 | Mastín Tibetano |
+| 37 | Goldendoodle | 77 | Xoloitzcuintle |
+| 38 | Gran Danés | 78 | Yorkshire Terrier |
+| 39 | Galgo |  |  |
+
+### Sexo, sociabilidad y energía
+
+| Código | Sexo (`dogGender`) | Sociabilidad (`dogSociability`) | Energía (`dogEnergy`) |
+|---:|---|---|---|
+| 0 | Sin correspondencia | Sin definir | Sin definir |
+| 1 | Macho | Muy sociable | Tranquilo |
+| 2 | Hembra | Sociable (solo con machos) | Intenso |
+| 3 | Sin correspondencia | Sociable (solo con hembras) | Juguetón |
+| 4 | Sin correspondencia | Poco sociable | Deportista |
+| 5 | Sin correspondencia | Nada sociable | Explosivo |
+
+«Sin correspondencia» indica que el chatbot no asigna una etiqueta a ese código. Las etiquetas de energía son cualitativas: sus códigos no representan una escala estricta. Para sociabilidad se respeta el significado del código numérico (2: solo con machos; 3: solo con hembras), independientemente de los nombres internos de las claves de traducción.
+
+Estas tablas documentan las etiquetas en español que usa el chatbot. Las traducciones de las aplicaciones no se incluyen en el catálogo del backend.
 
 ## Fuentes de datos
 
@@ -117,9 +177,8 @@ Las pruebas verifican:
 
 Para cerrar la integración funcional todavía es necesario:
 
-1. Obtener y contrastar los catálogos canónicos de iOS y Android.
-2. Identificar la fuente real de múltiples mascotas y su relación con el usuario autenticado.
-3. Implementar el adaptador Firestore del directorio `0..N` sin exponer identificadores de usuario al modelo.
-4. Inicializar el cliente real de Firestore en el runtime finalmente elegido.
+1. Identificar la fuente real de múltiples mascotas y su relación con el usuario autenticado.
+2. Implementar el adaptador Firestore del directorio `0..N` sin exponer identificadores de usuario al modelo.
+3. Inicializar el cliente real de Firestore en el runtime finalmente elegido.
 5. Ejecutar la prueba de integración autenticada contra un entorno aislado cuando esté disponible.
 

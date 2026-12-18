@@ -2,7 +2,7 @@
 
 ## Estado del documento
 
-Este documento describe el contrato de autenticación implementado por la API de Dappy Dogs. La frontera, los adaptadores y las pruebas automatizadas existen en el repositorio; la composición permanente de Firebase durante el arranque, la activación móvil de App Check, los endpoints funcionales protegidos y la verificación contra un entorno Firebase aislado permanecen pendientes. La identidad técnica del servicio y el acceso a datos se documentan en [Identidad de servicio y acceso a Firebase](../infraestructura/IDENTIDAD-Y-ACCESO-A-FIREBASE.md).
+Este documento describe el contrato de autenticación de la API de Dappy Dogs. La factoría del servicio configura el verificador de Firebase para las rutas protegidas descritas en la [guía de la API conversacional](../infraestructura/API-CONVERSACIONAL.md). La activación en las apps y la verificación con credenciales reales en el servicio desplegado forman parte de la integración. La identidad técnica y el acceso a datos se documentan en [Identidad de servicio y acceso a Firebase](../infraestructura/IDENTIDAD-Y-ACCESO-A-FIREBASE.md).
 
 ## Objetivo
 

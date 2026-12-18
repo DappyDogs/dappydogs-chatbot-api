@@ -20,6 +20,15 @@ def period() -> RoutePeriod:
     )
 
 
+def test_historical_periods_distinguish_calendar_year_and_rolling_window() -> None:
+    now = datetime(2028, 2, 29, 12, tzinfo=UTC)
+    factory = ActivityPeriodFactory(ZoneInfo("UTC"), lambda: now)
+    assert factory.previous_year() == RoutePeriod(
+        datetime(2027, 1, 1, tzinfo=UTC), datetime(2028, 1, 1, tzinfo=UTC)
+    )
+    assert factory.last_two_years() == RoutePeriod(datetime(2026, 2, 28, 12, tzinfo=UTC), now)
+
+
 def walk(day: int, duration: int, distance: str) -> WalkRecord:
     return WalkRecord(
         started_at=datetime(2026, 1, day, 12, tzinfo=UTC),

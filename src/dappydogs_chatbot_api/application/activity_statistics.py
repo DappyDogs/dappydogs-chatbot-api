@@ -1,3 +1,4 @@
+from calendar import monthrange
 from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
@@ -61,6 +62,16 @@ class ActivityPeriodFactory:
 
     def all_history(self) -> RoutePeriod:
         return RoutePeriod(datetime(1970, 1, 1, tzinfo=ZoneInfo("UTC")), self._local_now())
+
+    def previous_year(self) -> RoutePeriod:
+        end = datetime(self._local_now().year, 1, 1, tzinfo=self._timezone)
+        return RoutePeriod(end.replace(year=end.year - 1), end)
+
+    def last_two_years(self) -> RoutePeriod:
+        end = self._local_now()
+        year = end.year - 2
+        day = min(end.day, monthrange(year, end.month)[1])
+        return RoutePeriod(end.replace(year=year, day=day), end)
 
     def _local_now(self) -> datetime:
         now = self._clock()
