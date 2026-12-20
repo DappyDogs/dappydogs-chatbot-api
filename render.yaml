@@ -4,7 +4,7 @@ services:
     runtime: docker
     branch: main
     region: frankfurt
-    plan: free
+    plan: starter
     numInstances: 1
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health/ready

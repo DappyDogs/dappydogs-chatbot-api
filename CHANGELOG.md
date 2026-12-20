@@ -15,11 +15,11 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 ### Configuración
 
 - Se habilita la lectura de actividad desde la base de datos Firestore de Dappy Dogs en la configuración local.
-- Se incorpora un contenedor Docker que ejecuta la API sin privilegios de administrador y un Blueprint de Render para el alojamiento temporal en el plan gratuito, con despliegue desde `main` tras superar el CI. El Blueprint prepara la recogida de métricas en la misma base Firestore y mantiene deshabilitadas las escrituras de salud y la consulta operativa de métricas.
+- Se incorpora un contenedor Docker que ejecuta la API sin privilegios de administrador y un Blueprint de Render para el alojamiento temporal en el plan Starter, que no se suspende por inactividad, con despliegue desde `main` tras superar el CI. El Blueprint prepara la recogida de métricas en la misma base Firestore y mantiene deshabilitadas las escrituras de salud y la consulta operativa de métricas.
 
 ### Añadido
 
-- API conversacional v1 con Firebase Auth y App Check: envío de mensajes con continuidad entre turnos, presentación de propuestas de salud y confirmación idempotente mediante una ruta separada cuando se habilitan escrituras. Incluye esquema OpenAPI y guía de integración móvil con ejemplos, errores y reglas de reintento.
+- API conversacional v1 con Firebase Auth y App Check: envío de mensajes con continuidad entre turnos, presentación de propuestas de salud y confirmación idempotente mediante una ruta separada cuando se habilitan escrituras. Incluye esquema OpenAPI y guía de integración móvil con ejemplos, errores, tiempos de espera, cancelación, idioma y reglas de reintento.
 - Catálogos en español de las 79 razas y de los códigos de sexo, sociabilidad y energía utilizados por iOS y Android. Las etiquetas se resuelven al leer el perfil, sin modificar los datos de origen ni inventar una etiqueta para un código desconocido.
 - Consultas de paseos del año natural anterior y de los últimos dos años, con recuento, distancia y duración calculados a partir de los paseos registrados.
 - Telemetría por turno con resultado, capacidades y consumo de tokens de entrada y salida por proveedor y modelo, sin guardar contenido conversacional. Los eventos y resúmenes se conservan en colecciones dedicadas de la misma base Firestore.

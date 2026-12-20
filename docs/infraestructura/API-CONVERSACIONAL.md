@@ -71,6 +71,14 @@ Mostrar `content` como texto o Markdown seguro, sin ejecutar HTML. El límite de
 
 Para continuar se llama a la misma ruta pasando, por ejemplo, `{"conversation_id":"4ae8c1a8ecd849a498fcac155672fb8f","message":"¿Y el año pasado?"}`. No reenviar el historial. El servidor conserva en memoria hasta 20 mensajes por conversación durante 30 minutos desde la última actualización, sujeto a capacidad. Si ya no existe el contexto, reutilizar el identificador no lo recupera. No hay endpoint para listar, sincronizar o descargar conversaciones.
 
+### Tiempos de espera, cancelación e idioma
+
+- **Tiempo de espera.** El servidor corta cada petición a los 30 segundos (`DAPPYDOGS_REQUEST_TIMEOUT_SECONDS`) y responde `504` con el código `request_timeout`. La app debe esperar **35 segundos** como máximo, para recibir ese error antes que su propio corte. Mientras espera, mostrar un indicador de escritura y, pasados unos 10 segundos, un aviso de que la respuesta está tardando.
+- **Cancelación.** Si el usuario sale de la pantalla o la app corta la petición, el turno puede seguir procesándose en el servidor hasta terminar o llegar a su límite, y cuenta para la cuota diaria. No reenviar automáticamente el mensaje. Si el siguiente mensaje de esa conversación recibe `409 conversation_busy`, esperar unos segundos y permitir que el usuario lo intente de nuevo.
+- **Reintentos.** Ningún mensaje de chat se reintenta automáticamente, tampoco tras `504`: puede haberse procesado. La única repetición automática permitida es la de una confirmación de salud, con el mismo cuerpo y la misma clave de idempotencia, como máximo dos veces y con una espera creciente.
+- **Tokens caducados.** Ante `401`, renovar el ID token de Firebase Auth y el token de App Check una sola vez y repetir la petición. Si vuelve a fallar, tratarlo como sesión no válida.
+- **Idioma.** La petición no lleva idioma. El asistente responde en el idioma en que escribe el usuario, así que la app no necesita enviar la configuración regional del dispositivo. Los textos propios de la app (errores, límite diario, avisos) se localizan en la app.
+
 ### Revisar y confirmar una propuesta
 
 Si `proposals` contiene una propuesta, usar `pet_name` y `fields` para mostrar el borrador. Cada propuesta incluye `operation_id`, `version` y `expires_at`. Los campos dependen del tipo de registro y de la operación; en una edición pueden representar los valores anterior y nuevo. Para modificar el borrador, enviar la corrección por el chat con el mismo identificador y mostrar la nueva versión que devuelva. Escribir «Confirmo» como mensaje **no guarda**: el botón de confirmación debe llamar al endpoint específico.
@@ -146,7 +154,7 @@ Las respuestas de error de la API contienen `error.code`, `error.message` y `err
 | 404 / 410 | `not_found` o `expired`. La propuesta no está disponible o ha caducado. Un entorno sin escrituras tampoco expone la ruta de confirmación. |
 | 409 | `conversation_busy`: esperar al turno pendiente. En confirmación, `stale_version`, `not_pending`, `record_changed` o `idempotency_conflict`: no confirmar a ciegas; revisar la propuesta o consultar de nuevo. |
 | 429 | `daily_limit`. Mostrar el límite diario de turnos, no de tokens. |
-| 500 / 502 / 503 / 504 | Fallo del servicio, del modelo, de los datos o tiempo agotado. No repetir automáticamente un mensaje: puede haberse procesado. Si se confirma una propuesta tras un fallo temporal, reutilizar el mismo cuerpo y clave. |
+| 500 / 502 / 503 / 504 | Fallo del servicio, del modelo, de los datos o tiempo agotado (`504` con `request_timeout` cuando la petición supera los 30 segundos). No repetir automáticamente un mensaje: puede haberse procesado. Si se confirma una propuesta tras un fallo temporal, reutilizar el mismo cuerpo y clave. |
 
 ## Endpoints operativos
 
@@ -158,7 +166,7 @@ Cada resumen diario lleva `version` y `day`. El resumen de periodo lleva `start`
 
 ## Comprobaciones para la integración móvil
 
-- Con respuestas simuladas: probar el primer turno, una pregunta de seguimiento, una respuesta sin propuestas, una despedida y una alerta de cuota. Comprobar que el cliente no envía UID ni historial.
+- Con respuestas simuladas: probar el primer turno, una pregunta de seguimiento, una respuesta sin propuestas, una despedida, una alerta de cuota, un `504 request_timeout` y un `409 conversation_busy`. Comprobar que el cliente no envía UID ni historial.
 - Con la URL desplegada: comprobar un rechazo sin tokens y una consulta real autenticada. Verificar que cambiar de cuenta no reutiliza la conversación en la app.
 - En un entorno autorizado para escrituras: probar una propuesta sin guardarla, corregirla, confirmar la versión revisada y repetir la confirmación con la misma clave. Este caso no aplica al primer despliegue de solo lectura.
 
@@ -174,11 +182,11 @@ La continuidad, el control de solicitudes simultáneas y la cuota actual residen
 
 ## Despliegue en Render
 
-El archivo `render.yaml` configura un servicio Docker temporal en Fráncfort con una instancia en el plan gratuito. Render construye la imagen desde `main` y despliega cuando pasan los checks de GitHub del commit de esa rama. No hace falta un webhook ni una clave de Render en GitHub Actions. Para que solo las PR mergeadas puedan activar el despliegue, proteger `main` contra pushes directos en GitHub.
+El archivo `render.yaml` configura un servicio Docker temporal en Fráncfort con una instancia en el plan Starter. Render construye la imagen desde `main` y despliega cuando pasan los checks de GitHub del commit de esa rama. No hace falta un webhook ni una clave de Render en GitHub Actions. Para que solo las PR mergeadas puedan activar el despliegue, proteger `main` contra pushes directos en GitHub.
 
-El plan gratuito se suspende tras 15 minutos sin tráfico y puede tardar alrededor de un minuto en reactivarse. La suspensión pierde el contexto y la cuota en memoria, pero no los documentos ya guardados en Firestore. Véanse los [límites del plan gratuito de Render](https://render.com/docs/free).
+No se usa el plan gratuito porque se suspende tras 15 minutos sin tráfico y tarda alrededor de un minuto en reactivarse: la primera petición superaría el tiempo de espera de la app, y cada suspensión perdería el contexto de las conversaciones y la cuota en memoria. El plan Starter mantiene la instancia activa; un despliegue o reinicio sigue perdiendo ese estado en memoria. Véanse los [planes de Render](https://render.com/pricing).
 
-1. Cuando el archivo esté en `main`, crear un Blueprint en Render enlazando el repositorio mediante la integración con GitHub y seleccionar `main`. Confirmar que el servicio muestra el plan gratuito antes de aplicar el Blueprint.
+1. Cuando el archivo esté en `main`, crear un Blueprint en Render enlazando el repositorio mediante la integración con GitHub y seleccionar `main`. Confirmar que el servicio muestra el plan Starter y que el cliente ha aprobado su coste antes de aplicar el Blueprint.
 2. Configurar `OPENAI_API_KEY` y `DAPPYDOGS_FIRESTORE_PROJECT_ID` en Render. Para la identidad de Google, proporcionar una configuración ADC aprobada por el cliente como archivo secreto `google-adc.json`; Render la monta en `/etc/secrets/google-adc.json`. No usar las credenciales personales de desarrollo ni incluir el archivo en Git o en la imagen. Si el primer arranque falla por falta del archivo, añadirlo en **Environment → Secret Files** y desplegar de nuevo.
 3. Guardar una clave estable de al menos 32 bytes en `DAPPYDOGS_API_METRICS_KEY` como secreto de Render, no en Git ni en el cliente móvil. Verificar que la identidad del backend puede escribir en las colecciones de métricas y que las reglas vigentes no permiten el acceso directo desde las apps.
 4. Confirmar que el servicio pasa `/health/ready`, hacer una consulta autenticada con una cuenta de prueba autorizada y verificar que su turno aparece en `chatbotTelemetryEvents`. El chequeo HTTP por sí solo no prueba la integración con Firebase, el proveedor ni la persistencia de telemetría.
