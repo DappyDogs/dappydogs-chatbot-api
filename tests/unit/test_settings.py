@@ -25,7 +25,8 @@ def test_settings_accept_valid_values() -> None:
     assert settings.model_base_url == "https://api.openai.com/v1"
     assert settings.model_name == "gpt-6-luna"
     assert settings.model_max_output_tokens == 1_024
-    assert settings.chat_daily_request_limit == 15
+    assert settings.chat_daily_request_limit == 10
+    assert settings.chat_daily_premium_request_limit == 100
     assert settings.chat_quota_timezone == "UTC"
     assert settings.firestore_project_id is None
     assert settings.firestore_database_id == "(default)"
@@ -110,6 +111,17 @@ def test_settings_reject_invalid_model_output_limits(max_output_tokens: int) -> 
 def test_settings_reject_invalid_daily_request_limits(limit: int) -> None:
     with pytest.raises(ValidationError):
         Settings(chat_daily_request_limit=limit)
+
+
+def test_settings_reject_premium_limit_below_standard_limit() -> None:
+    with pytest.raises(ValidationError, match="premium"):
+        Settings(chat_daily_request_limit=10, chat_daily_premium_request_limit=9)
+
+
+def test_settings_read_premium_limit_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DAPPYDOGS_CHAT_DAILY_PREMIUM_REQUEST_LIMIT", "50")
+
+    assert Settings().chat_daily_premium_request_limit == 50
 
 
 def test_settings_reject_invalid_quota_timezone() -> None:

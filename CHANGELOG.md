@@ -14,6 +14,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ### Configuración
 
+- La cuota diaria distingue plan: 10 turnos en el estándar y 100 en premium, según `Users.isSubscribed`. Ambos límites se configuran con `DAPPYDOGS_CHAT_DAILY_REQUEST_LIMIT` y `DAPPYDOGS_CHAT_DAILY_PREMIUM_REQUEST_LIMIT`. El plan solo se lee al agotar la cuota estándar y, si no está disponible, se aplica la estándar.
 - Se habilita la lectura de actividad desde la base de datos Firestore de Dappy Dogs en la configuración local.
 - Se incorpora un contenedor Docker que ejecuta la API sin privilegios de administrador y un Blueprint de Render para el alojamiento temporal en el plan gratuito, con despliegue desde `main` tras superar el CI. El Blueprint prepara la recogida de métricas en la misma base Firestore y mantiene deshabilitadas las escrituras de salud y la consulta operativa de métricas.
 

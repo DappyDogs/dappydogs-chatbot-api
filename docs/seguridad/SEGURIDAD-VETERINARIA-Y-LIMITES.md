@@ -67,14 +67,24 @@ La política distingue una recomendación clínica de la gestión de informació
 
 La aceptación de estos mensajes no implica que la información sea clínicamente correcta. Las futuras escrituras de salud deberán usar propuestas tipadas, validación y confirmación explícita.
 
-## Cuota inicial
+## Cuota diaria
 
-El runtime local aplica inicialmente un máximo de 15 turnos diarios por `uid` autenticado, con reinicio a medianoche UTC. El límite y la zona horaria se configuran mediante:
+La cuota es de turnos diarios por `uid` autenticado, con reinicio a medianoche en la zona configurada (UTC por defecto), y depende del plan:
+
+| Plan | Turnos al día | Origen del plan |
+| --- | --- | --- |
+| Estándar | 10 | Cualquier cuenta autenticada |
+| Premium | 100 | `Users/{uid}.isSubscribed` igual a `1` o `true` |
 
 ```dotenv
-DAPPYDOGS_CHAT_DAILY_REQUEST_LIMIT=15
+DAPPYDOGS_CHAT_DAILY_REQUEST_LIMIT=10
+DAPPYDOGS_CHAT_DAILY_PREMIUM_REQUEST_LIMIT=100
 DAPPYDOGS_CHAT_QUOTA_TIMEZONE=UTC
 ```
+
+El límite premium no puede ser menor que el estándar. El plan solo se consulta cuando la cuenta agota la cuota estándar, leyendo únicamente el campo `isSubscribed`, de modo que la mayoría de los turnos no añade lecturas. Un resultado premium se conserva hasta el cambio de día; un resultado estándar no, para que una cuenta que se suscribe al llegar al límite pueda continuar sin esperar. Si Firestore no responde, se aplica la cuota estándar.
+
+`isSubscribed` lo escriben las propias apps, así que un usuario podría elevar su cuota hasta el límite premium. El coste queda acotado por ese límite. Validar la suscripción en el servidor queda fuera de este cambio.
 
 Cada turno que alcanza el proveedor reserva una unidad antes de consumirlo. Los saludos resueltos localmente, las solicitudes veterinarias rechazadas y los turnos rechazados por cuota no producen una nueva llamada al proveedor.
 
