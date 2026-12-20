@@ -21,6 +21,10 @@ from dappydogs_chatbot_api.adapters.routes import (
     FirestoreRouteClient,
     FirestoreRouteRepository,
 )
+from dappydogs_chatbot_api.adapters.subscriptions import (
+    FirestoreSubscriptionPlanSource,
+    SubscriptionFirestoreClient,
+)
 from dappydogs_chatbot_api.adapters.user_profiles import LocalSnapshotDogProfileRepository
 from dappydogs_chatbot_api.application.activity_statistics import (
     ActivityPeriodFactory,
@@ -79,6 +83,7 @@ from dappydogs_chatbot_api.ports.health import HealthReadRepository
 from dappydogs_chatbot_api.ports.model import ModelProvider
 from dappydogs_chatbot_api.ports.pets import RegisteredPetsRepository
 from dappydogs_chatbot_api.ports.profile import DogProfileRepository
+from dappydogs_chatbot_api.ports.subscription import SubscriptionPlanSource
 from dappydogs_chatbot_api.settings import Settings
 
 LOGGER = logging.getLogger(__name__)
@@ -146,6 +151,7 @@ def build_chat_orchestrator(
     metrics_recorder: MetricsRecorder | None = None,
     external_confirmation: bool = False,
     health_writes_enabled: bool = True,
+    subscription_plans: SubscriptionPlanSource | None = None,
 ) -> tuple[ConversationOrchestrator, _RuntimeModelProvider]:
     if profile_repository is None:
         if users_directory is None:
@@ -209,6 +215,8 @@ def build_chat_orchestrator(
         conversation_ender=should_end_conversation,
         usage_limiter=InMemoryDailyUsageLimiter(
             settings.chat_daily_request_limit,
+            premium_limit=settings.chat_daily_premium_request_limit,
+            plans=subscription_plans,
             timezone=_quota_timezone(settings),
         ),
         event_recorder=_record_conversation_event,
@@ -299,6 +307,14 @@ def main() -> int:
             health_repository=(
                 FirestoreHealthReadRepository(
                     firestore_client, timeout_seconds=settings.firestore_timeout_seconds
+                )
+                if firestore_client is not None
+                else None
+            ),
+            subscription_plans=(
+                FirestoreSubscriptionPlanSource(
+                    cast(SubscriptionFirestoreClient, firestore_client),
+                    timeout_seconds=settings.firestore_timeout_seconds,
                 )
                 if firestore_client is not None
                 else None

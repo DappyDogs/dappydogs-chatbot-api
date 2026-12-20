@@ -4,7 +4,7 @@ from typing import Literal
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,7 +29,8 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("OPENAI_API_KEY", "openai_api_key"),
     )
-    chat_daily_request_limit: int = 15
+    chat_daily_request_limit: int = 10
+    chat_daily_premium_request_limit: int = 100
     chat_quota_timezone: str = "UTC"
     firestore_project_id: str | None = None
     firestore_database_id: str = "(default)"
@@ -114,6 +115,14 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError("chat_daily_request_limit must be positive")
         return value
+
+    @model_validator(mode="after")
+    def validate_chat_daily_premium_request_limit(self) -> Settings:
+        if self.chat_daily_premium_request_limit < self.chat_daily_request_limit:
+            raise ValueError(
+                "chat_daily_premium_request_limit cannot be lower than chat_daily_request_limit"
+            )
+        return self
 
     @field_validator("chat_quota_timezone")
     @classmethod

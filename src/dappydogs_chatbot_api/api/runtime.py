@@ -10,6 +10,10 @@ from dappydogs_chatbot_api.adapters.firebase_authentication import FirebaseToken
 from dappydogs_chatbot_api.adapters.health_records import FirestoreHealthReadRepository
 from dappydogs_chatbot_api.adapters.metrics import FirestoreMetricsStore
 from dappydogs_chatbot_api.adapters.pending_health import FirestorePendingHealthStore
+from dappydogs_chatbot_api.adapters.subscriptions import (
+    FirestoreSubscriptionPlanSource,
+    SubscriptionFirestoreClient,
+)
 from dappydogs_chatbot_api.adapters.user_profiles import (
     FirestoreClient,
     FirestoreDogProfileRepository,
@@ -81,6 +85,9 @@ def create_service(settings: Settings | None = None) -> FastAPI:
             metrics_recorder=recorder,
             health_writes_enabled=pending is not None,
             external_confirmation=pending is not None,
+            subscription_plans=FirestoreSubscriptionPlanSource(
+                cast(SubscriptionFirestoreClient, client), timeout_seconds=timeout
+            ),
         )
         resources.callback(provider.close)
         app = create_app(

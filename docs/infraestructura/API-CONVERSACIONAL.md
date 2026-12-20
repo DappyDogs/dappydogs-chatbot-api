@@ -145,7 +145,7 @@ Las respuestas de error de la API contienen `error.code`, `error.message` y `err
 | 403 | La identidad no tiene acceso a la consulta operativa de métricas. |
 | 404 / 410 | `not_found` o `expired`. La propuesta no está disponible o ha caducado. Un entorno sin escrituras tampoco expone la ruta de confirmación. |
 | 409 | `conversation_busy`: esperar al turno pendiente. En confirmación, `stale_version`, `not_pending`, `record_changed` o `idempotency_conflict`: no confirmar a ciegas; revisar la propuesta o consultar de nuevo. |
-| 429 | `daily_limit`. Mostrar el límite diario de turnos, no de tokens. |
+| 429 | `daily_limit`. Mostrar el límite diario de turnos, no de tokens: 10 al día en el plan estándar y 100 en premium. Un usuario estándar que se suscribe puede seguir sin esperar al día siguiente. |
 | 500 / 502 / 503 / 504 | Fallo del servicio, del modelo, de los datos o tiempo agotado. No repetir automáticamente un mensaje: puede haberse procesado. Si se confirma una propuesta tras un fallo temporal, reutilizar el mismo cuerpo y clave. |
 
 ## Endpoints operativos
